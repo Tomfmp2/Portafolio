@@ -72,8 +72,8 @@ export function chanceTexture(gl: WebGL2RenderingContext) {
 }
 
 /** An image decoded away from the page, ready to become a texture. */
-export async function loadBitmap(src: string) {
+export async function loadBitmap(src: string, options?: ImageBitmapOptions) {
   const response = await fetch(src);
   if (!response.ok) throw new Error(`${src}: ${response.status}`);
-  return createImageBitmap(await response.blob());
+  return createImageBitmap(await response.blob(), options);
 }

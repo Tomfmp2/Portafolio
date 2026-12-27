@@ -6,8 +6,9 @@
   --naranja: #ff5a1f;
   --margen: clamp(1.1rem, 3.4vw, 3.25rem);
   --suave: cubic-bezier(0.22, 1, 0.36, 1);
-  /* How much scroll a world takes to cover the previous one. */
+  /* How much scroll a world takes to cover the previous one, which waits for it at its end for that long: --salida. */
   --entrada: 75svh;
+  --salida: 75svh;
 }
 
 @theme inline {
@@ -121,7 +122,7 @@ summary {
   @media (prefers-reduced-motion: no-preference) {
     /* A section starts long before its stage is seen: only the stage takes the pointer. */
     .mundo {
-      height: calc(100svh + var(--largo) + var(--entrada));
+      height: calc(100svh + var(--largo) + var(--salida));
       view-timeline: --mundo block;
       pointer-events: none;
     }

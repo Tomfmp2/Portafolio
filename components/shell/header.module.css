@@ -18,7 +18,9 @@
 
 /* Worlds that change from light to dark while they are on stage: see hooks/use-dark-world.ts. */
 :global(.oscuro-ocap) .cabecera[data-mundo="ocap"],
-:global(.oscuro-feria) .cabecera[data-mundo="feria"] {
+:global(.oscuro-feria) .cabecera[data-mundo="feria"],
+:global(.oscuro-taller) .cabecera[data-mundo="taller"],
+:global(.oscuro-trayectoria) .cabecera[data-mundo="trayectoria"] {
   --color: #f5f5f5;
 }
 
@@ -100,7 +102,7 @@
 .indice li[data-mundo="feria"] { --fondo: #ffb9cb; --letra: #b00d20; }
 .indice li[data-mundo="api"] { --fondo: #1fd17a; }
 .indice li[data-mundo="taller"] { --fondo: #f9b800; }
-.indice li[data-mundo="trayectoria"] { --fondo: #e9e7e2; }
+.indice li[data-mundo="trayectoria"] { --fondo: #141c33; --letra: #ffd9a8; }
 .indice li[data-mundo="contacto"] { --fondo: var(--naranja); }
 
 .indice > button {

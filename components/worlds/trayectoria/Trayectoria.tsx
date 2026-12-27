@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { Overpass } from "next/font/google";
+import Phrase from "@/components/shell/Phrase";
+import { useContextRestarts } from "@/hooks/use-context-restarts";
+import { useDarkWorld } from "@/hooks/use-dark-world";
+import { useLanguage } from "@/hooks/use-language";
+import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
+import { useNear } from "@/hooks/use-near";
+import { useTravel } from "@/hooks/use-travel";
+import { DAWN, Drive, TOWARDS_SUN, closestStop, gapAt, screensOf } from "@/lib/trayectoria/drive";
+import { Road, type Stage } from "@/lib/trayectoria/road";
+import { STOPS, bendAt, headingAt, lengthFor, marksFrom } from "@/lib/trayectoria/route";
+import { CAR, approach, departure, driverView, plateFor } from "@/lib/trayectoria/view";
+import css from "./trayectoria.module.css";
+
+// A descendant of Highway Gothic, the letters of the road signs of half the world.
+const overpass = Overpass({ subsets: ["latin"], variable: "--font-overpass", preload: false });
+
+const MAX_PIXELS = 1_900_000;
+/** Screens that the start takes: the same as --entrada. */
+const START = 0.75;
+/** How far to the sides the pointer steers, in metres. */
+const STEER = 0.9;
+/** Part of the start in which the plate stops being the real one. */
+const HANDOVER = [0.86, 0.96];
+/** Part of the way to the sun after which it is under the header. */
+const DAZZLED = 0.66;
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+
+export default function Trayectoria() {
+  const { t: { trayectoria, taller } } = useLanguage();
+  const still = useMedia(REDUCED_MOTION);
+  const section = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const near = useNear(section, "60%");
+  const restarts = useContextRestarts(canvas);
+
+  const [flat, setFlat] = useState(false);
+  const [painted, setPainted] = useState(false);
+  const [stop, setStop] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [arrived, setArrived] = useState(false);
+  const [dazzled, setDazzled] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  const [drive] = useState(() => new Drive());
+  /** What the drawing loop reads: it lives outside React because it changes on every frame. */
+  const scene = useRef({ visible: false, stale: true, start: 0 });
+  /** The plate gets here once the order of the last world has been through all its states. */
+  const finished = taller.steps[taller.steps.length - 1].line;
+  useDarkWorld("trayectoria", !dazzled);
+  // The plate of the last world goes away before its turn is over.
+  useDarkWorld("taller", leaving);
+
+  useTravel(section, (screens, visible) => {
+    const state = scene.current;
+    state.visible = visible;
+    state.start = !still && CSS.supports("animation-timeline: view()") ? START : 0;
+    const driven = screens - state.start;
+    drive.wanted.screens = still ? closestStop(driven) : driven;
+    setLeaving(painted && state.start > 0 && screens > state.start * 0.13);
+    setArrived(driven > -0.1);
+    setDazzled(driven > DAWN.to + TOWARDS_SUN * DAZZLED);
+    if (flat || still) setStop(STOPS.findIndex((_, i) => screensOf(i) === closestStop(driven)));
+  });
+
+  useEffect(() => {
+    const el = canvas.current;
+    const box = stage.current;
+    if (!near || !el || !box) return;
+    const family = getComputedStyle(box).getPropertyValue("--font-overpass").split(",")[0];
+    // The world before this one is a plate that fills the screen: here it turns out to be on a car.
+    const before = section.current?.previousElementSibling?.querySelector<HTMLElement>(".escena > :first-child");
+    let road: Road | null = null;
+    let frame = 0;
+    let last = 0;
+    let cancelled = false;
+    let size: Stage | null = null;
+    let first = true;
+    let stamped = "";
+
+    const place = () => {
+      const { clientWidth: width, clientHeight: height } = box;
+      size = { width, height, ratio: Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height))) };
+      scene.current.stale = true;
+    };
+
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      const seconds = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const state = scene.current;
+      if (!road?.ready || !size || (!state.visible && !state.stale)) return;
+      const { width, height } = size;
+      const driver = driverView(width, height);
+      if (first || still) drive.settle();
+      const moving = !still && drive.advance(seconds, driver.near);
+      if (!moving && !state.stale && !still) return;
+      if (still && !state.stale) return;
+      first = false;
+      state.stale = false;
+
+      const plate = plateFor(width, height);
+      const letters = before?.dataset.placa ?? "";
+      const sign = `${letters} ${width} ${height}`;
+      if (sign !== stamped) {
+        stamped = sign;
+        road.stamp({ letters, line: finished, rows: plate.rows, ratio: plate.x / plate.y, family: lettering });
+      }
+      const t = state.start ? clamp(1 + drive.screens / state.start) : 1;
+      const { ahead, plate: cut, ...seat } = departure(t, width, height, driver, plate, gapAt(drive.screens) * driver.near);
+      const view = approach(drive.approach, width, height, seat);
+      const travelled = drive.metres(driver.near);
+      const bend = bendAt(travelled, driver.near);
+      const aside = drive.aside * t;
+      road.draw(size, marksFrom(driver.near), {
+        view, bend, aside, travelled,
+        ahead: ahead + view.gone,
+        heading: headingAt(travelled, driver.near),
+        advance: drive.advanced,
+        high: drive.high,
+        dawn: drive.dawn,
+        brake: drive.brake,
+        plate: { x: plate.x, y: cut.half, round: clamp(t * 12), real: 1 - clamp((t - HANDOVER[0]) / (HANDOVER[1] - HANDOVER[0])) },
+      });
+      if (before) {
+        const scale = (plate.x * 2 * view.focal) / ahead / width;
+        const x = width / 2 + ((bend * ahead * ahead - aside) * view.focal) / ahead;
+        const y = view.horizon + ((view.eyes - CAR.plateAt + cut.lowered) * view.focal) / ahead;
+        before.style.transform = t > 0 && t < 1 ? `translate(${x - (width * scale) / 2}px, ${y - (height * scale) / 2}px) scale(${scale})` : "";
+      }
+      setPainted(true);
+      setStop(drive.stop);
+    };
+
+    const watcher = new ResizeObserver(place);
+    const lettering = before ? getComputedStyle(before).fontFamily : family;
+    const fonts = [`800 100px ${family}`, `700 100px ${lettering}`, `600 100px ${lettering}`];
+    Promise.all(fonts.map((font) => document.fonts.load(font, "TOM027"))).catch(() => undefined).then(() => {
+      if (cancelled) return;
+      road = Road.create(el, family, marksFrom(1).map(({ word }) => word), lengthFor(driverView(box.clientWidth, box.clientHeight).near));
+      if (!road) return setFlat(true);
+      road.onPainted = () => { scene.current.stale = true; };
+      watcher.observe(box);
+      frame = requestAnimationFrame(draw);
+    });
+    return () => {
+      cancelled = true;
+      road?.dispose();
+      watcher.disconnect();
+      cancelAnimationFrame(frame);
+      if (before) before.style.transform = "";
+    };
+  }, [near, drive, restarts, still, finished]);
+
+  const steer = ({ pointerType, clientX }: PointerEvent) => {
+    if (still || pointerType !== "mouse") return;
+    drive.wanted.aside = (clientX / innerWidth - 0.5) * STEER;
+  };
+
+  const lights = (on: boolean) => {
+    drive.wanted.high = on;
+    if (still) scene.current.stale = true;
+    if (on) setTried(true);
+  };
+  const hold = (event: KeyboardEvent) => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    lights(event.type === "keydown");
+  };
+
+  /** Whoever goes from link to link with the keyboard is driven to the stop where the link is. */
+  const follow = (i: number) => (event: FocusEvent) => {
+    if (i === stop || !event.target.matches(":focus-visible")) return;
+    const el = section.current!;
+    scrollTo({ top: el.offsetTop + (scene.current.start + screensOf(i)) * stage.current!.clientHeight, behavior: still ? "instant" : "smooth" });
+  };
+
+  return (
+    <section ref={section} className={`mundo ${css.mundo} ${overpass.variable}`} data-mundo="trayectoria" aria-labelledby="trayectoria-titulo" onPointerMove={steer}>
+      <span id="trayectoria" className="ancla" />
+      <div ref={stage} className={`escena ${css.escena}`}>
+        <div className={css.noche} data-lista={painted || undefined}>
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} />
+          {flat && stop >= 0 && <p className={css.plano} aria-hidden="true"><span>{STOPS[stop].year}</span><span>{STOPS[stop].name}</span></p>}
+          <h2 id="trayectoria-titulo" className="solo-lector">{trayectoria.title}</h2>
+          <button
+            type="button"
+            className={css.luces}
+            aria-label={trayectoria.lights}
+            onPointerDown={() => lights(true)}
+            onPointerUp={() => lights(false)}
+            onPointerLeave={() => lights(false)}
+            onPointerCancel={() => lights(false)}
+            onContextMenu={(event) => event.preventDefault()}
+            onKeyDown={hold}
+            onKeyUp={hold}
+            onBlur={() => lights(false)}
+          />
+          <ol className={css.paradas}>
+            {trayectoria.stops.map((says, i) => (
+              <li key={STOPS[i].name} data-aqui={(arrived && i === stop) || undefined} onFocus={follow(i)}>
+                <span className="solo-lector">{STOPS[i].year}, {STOPS[i].name}. </span>
+                <Phrase of={says} />
+                {i === 0 && !tried && !flat && <small>{trayectoria.lights}</small>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </section>
+  );
+}

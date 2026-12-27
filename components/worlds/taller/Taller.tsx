@@ -25,6 +25,8 @@ const STATES_AT = [1.05, 1.35, 1.65, 1.95, 2.25, 2.55];
 const LINES = [...new Set(Object.values(content).flatMap(({ taller }) => taller.steps.map(({ line }) => line)))];
 /** How far the lamps swing with the pointer, and with the scroll where there is none. */
 const SWING = { x: 0.8, y: 0.5, scroll: 0.45 };
+/** The same as --largo, in screens: from there on the plate belongs to the next world, and it is not drawn again. */
+const END = 2.9;
 
 const normalise = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, PLACES);
 const spaced = (plate: string) => plate.replace(/^([A-Z]{3})(?=.)/, "$1\u00a0");
@@ -63,7 +65,7 @@ export default function Taller() {
     // The letters fall when the plate is almost in its place.
     if (visible && (!timeline || screens > 0.55)) state.arrived = true;
     if (!timeline) return;
-    state.swing = Math.sin(screens * 2.4) * SWING.scroll;
+    state.swing = Math.sin(Math.min(screens, END) * 2.4) * SWING.scroll;
     const reached = STATES_AT.filter((at) => screens >= at).length;
     if (reached === state.scrolled) return;
     state.scrolled = reached;
@@ -172,7 +174,7 @@ export default function Taller() {
     <section ref={section} className={`mundo ${css.mundo} ${barlow.variable}`} data-mundo="taller" aria-labelledby="taller-titulo" onPointerMove={lean}>
       <span id="taller" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
-        <div className={css.placa}>
+        <div className={css.placa} data-placa={plate}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
           <h2 id="taller-titulo" className="solo-lector">{taller.title}</h2>
           <div ref={bolts} className={css.tornillos} aria-hidden="true"><span /><span /></div>

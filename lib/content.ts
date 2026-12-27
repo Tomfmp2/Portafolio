@@ -14,7 +14,13 @@ export const links = {
   betplay: "https://github.com/Tomfmp2/ligaBetplay_C-",
   banking: "https://github.com/Tomfmp2/banking-system-Python",
   techdistrib: "https://github.com/Tomfmp2/MySQL-2-final-project",
+  renault: "https://sketchfab.com/3d-models/renault-4-gtl-ad9eb4be145d45889bb6e79c51336c70",
+  creativeCommons: "https://creativecommons.org/licenses/by/4.0/",
+  relief: "https://registry.opendata.aws/terrain-tiles/",
 };
+
+/** A sentence, with its links in their place. */
+export type Phrase = (string | { text: string; href: string })[];
 
 const es = {
   shell: {
@@ -109,6 +115,47 @@ const es = {
       { line: "EN PROCESO", says: "Pago confirmado: el {plate} entra a reparación." },
       { line: "COMPLETADA", says: "De cada cambio queda guardado quién lo hizo, cuándo y qué decía antes." },
     ],
+  },
+  trayectoria: {
+    title: "Trayectoria",
+    lights: "Mantén pulsada la carretera: luces altas.",
+    stops: [
+      [
+        "Técnico en desarrollo de software. En equipo hice un ",
+        { text: "sistema de tiquetes aéreos", href: links.tiquetes },
+        " y la ",
+        { text: "base de datos de una distribuidora", href: links.techdistrib },
+        "; solo, un ",
+        { text: "banco en Python", href: links.banking },
+        ".",
+      ],
+      ["Seis meses de práctica como desarrollador en la Electrificadora de Santander: interfaces en Vue y React, y APIs en .NET 10 y en Express con PostgreSQL."],
+      ["Mi primer cliente, el Centro Cultural del Oriente. Publiqué su sitio en octubre y lo seguí mejorando hasta diciembre."],
+      ["Ingeniería en Inteligencia Artificial y Ciencia de Datos. Está solo trazado porque empiezo en 2027."],
+    ] as Phrase[],
+  },
+  contacto: {
+    word: "Escríbeme",
+    thanks: "Gracias, {name}",
+    open: "Disponible para roles de desarrollador backend o full-stack y para proyectos por encargo. Remoto, híbrido o presencial.",
+    form: {
+      hello: "Hola, Tomás. Soy",
+      about: "y te escribo por",
+      reply: "Respóndeme a",
+      send: "Enviar",
+      sending: "Enviando",
+      sent: "Mensaje enviado. La respuesta te llega a {email}.",
+      failed: "No se pudo enviar. Escríbeme directamente a {email}.",
+      name: { label: "Tu nombre", hint: "tu nombre", missing: "Falta tu nombre." },
+      message: { label: "Tu mensaje", hint: "una vacante o un proyecto", missing: "Falta el mensaje, de al menos 10 letras." },
+      email: { label: "Tu correo", hint: "tu correo", missing: "Falta tu correo, por ejemplo nombre@dominio.com." },
+    },
+    elsewhere: ["También estoy en ", { text: "LinkedIn", href: links.linkedin }, ", ", { text: "GitHub", href: links.github }, " y ", { text: "Telegram", href: links.telegram }, ". Aquí está mi ", { text: "hoja de vida", href: links.cv }, " y mi correo es "] as Phrase,
+    copied: "Correo copiado",
+    made: [
+      "Diseñé y programé este sitio; ", { text: "su código", href: links.portfolio }, " es público. El Renault 4 parte de ",
+      { text: "un modelo de boitaloran", href: links.renault }, " (", { text: "CC BY 4.0", href: links.creativeCommons }, ") y las montañas, de ", { text: "datos de la NASA", href: links.relief }, ".",
+    ] as Phrase,
   },
 };
 
@@ -206,6 +253,47 @@ const en: Content = {
       { line: "AWAITING PAYMENT", says: "The owner approved it. Without that, the program won't take the payment." },
       { line: "IN PROGRESS", says: "Payment confirmed: {plate} goes in for repair." },
       { line: "COMPLETED", says: "Every change keeps who made it, when, and what it said before." },
+    ],
+  },
+  trayectoria: {
+    title: "Path so far",
+    lights: "Press and hold the road: high beams.",
+    stops: [
+      [
+        "Software development technician. With a team I built an ",
+        { text: "airline ticket system", href: links.tiquetes },
+        " and the ",
+        { text: "database of a distributor", href: links.techdistrib },
+        "; on my own, a ",
+        { text: "bank in Python", href: links.banking },
+        ".",
+      ],
+      ["Six months as a trainee developer at the electricity company of Santander: interfaces in Vue and React, and APIs in .NET 10 and in Express with PostgreSQL."],
+      ["My first client, the Centro Cultural del Oriente. I published its site in October and kept improving it until December."],
+      ["A degree in Artificial Intelligence and Data Science. Only the outline is there because I start in 2027."],
+    ],
+  },
+  contacto: {
+    word: "Write to me",
+    thanks: "Thanks, {name}",
+    open: "Available for back-end or full-stack developer roles and for freelance projects. Remote, hybrid or on-site.",
+    form: {
+      hello: "Hello, Tomás. I'm",
+      about: "and I'm writing about",
+      reply: "Reply to me at",
+      send: "Send",
+      sending: "Sending",
+      sent: "Message sent. The reply will get to {email}.",
+      failed: "It couldn't be sent. Write to me directly at {email}.",
+      name: { label: "Your name", hint: "your name", missing: "Your name is missing." },
+      message: { label: "Your message", hint: "a job or a project", missing: "The message is missing, with at least 10 letters." },
+      email: { label: "Your email", hint: "your email", missing: "Your email is missing, for example name@domain.com." },
+    },
+    elsewhere: ["I'm also on ", { text: "LinkedIn", href: links.linkedin }, ", ", { text: "GitHub", href: links.github }, " and ", { text: "Telegram", href: links.telegram }, ". Here is my ", { text: "CV, in Spanish", href: links.cv }, ", and my email is "],
+    copied: "Email copied",
+    made: [
+      "I designed and programmed this site; ", { text: "its code", href: links.portfolio }, " is public. The Renault 4 comes from ",
+      { text: "a model by boitaloran", href: links.renault }, " (", { text: "CC BY 4.0", href: links.creativeCommons }, "), and the mountains from ", { text: "NASA data", href: links.relief }, ".",
     ],
   },
 };
