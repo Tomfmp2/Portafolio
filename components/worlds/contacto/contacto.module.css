@@ -1,0 +1,207 @@
+.mundo {
+  --largo: 190svh;
+  /* The last world takes this long to get to the sun: the same as its --salida. */
+  --entrada: 170svh;
+}
+
+.escena {
+  color: var(--tinta);
+}
+
+.arena {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 4.2rem var(--margen) 2.2rem;
+  background: var(--naranja);
+  isolation: isolate;
+  touch-action: pan-y;
+}
+
+.arena canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.arena canvas[data-lista] {
+  opacity: 1;
+}
+
+.palabra {
+  display: grid;
+  place-items: center;
+  font-family: var(--font-playwrite), cursive;
+  font-size: min(15vw, 28svh);
+  line-height: 1;
+  color: #7d2109;
+  user-select: none;
+}
+
+.pagina {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 2rem clamp(2rem, 5vw, 6rem);
+  align-items: end;
+  padding-right: 1.5rem;
+}
+
+.pagina form {
+  position: relative;
+  display: grid;
+  gap: 0.95rem;
+  font-size: clamp(1.4rem, 2.15vw, 2.7rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.renglon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 0.35em;
+  align-items: baseline;
+}
+
+.renglon input,
+.renglon textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0 0.1em;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  resize: none;
+  field-sizing: content;
+}
+
+.renglon textarea {
+  max-height: 3.6em;
+  scrollbar-width: none;
+}
+
+.renglon ::placeholder {
+  color: inherit;
+  opacity: 0.62;
+}
+
+.renglon :focus-visible {
+  outline: none;
+}
+
+.trampa {
+  position: absolute;
+  left: -999rem;
+}
+
+.envio {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.1em;
+  align-items: center;
+}
+
+.envio button {
+  padding: 0.35em 0;
+  border: 0;
+  background: none;
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.2em;
+  transition: text-underline-offset 0.25s var(--suave);
+}
+
+.envio button:hover {
+  text-underline-offset: 0.34em;
+}
+
+.envio button:disabled {
+  opacity: 0.6;
+  text-decoration: none;
+}
+
+.envio p {
+  margin: 0;
+  font-size: max(0.62em, 1rem);
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+
+.datos {
+  font-size: clamp(1.02rem, 1.12vw, 1.4rem);
+  font-weight: 560;
+  line-height: 1.4;
+}
+
+.datos p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.datos p + p {
+  margin-top: 0.8em;
+}
+
+.datos a,
+.datos button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.2em;
+  transition: text-underline-offset 0.25s var(--suave);
+}
+
+.datos a:hover,
+.datos button:hover {
+  text-underline-offset: 0.34em;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .arena {
+    padding: 3.8rem var(--margen) 1.2rem;
+  }
+
+  .pagina {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding-right: 0;
+  }
+
+  .palabra {
+    font-size: 17vw;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* What the last world gets to is the surface of the sun, that turns out to be sand. */
+    .arena {
+      animation: posa linear both;
+      animation-timeline: --mundo;
+      animation-range: contain 118svh contain 146svh;
+    }
+
+    .pagina {
+      animation: posa linear both;
+      animation-timeline: --mundo;
+      animation-range: contain 146svh contain 170svh;
+    }
+  }
+}
+
+@keyframes posa {
+  from { visibility: hidden; opacity: 0; }
+  1% { visibility: visible; }
+}
