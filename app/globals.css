@@ -102,7 +102,7 @@ summary {
 .mundo {
   position: relative;
   --largo: 0svh;
-  height: calc(100svh + var(--largo));
+  height: 100svh;
 }
 
 .escena {
