@@ -119,9 +119,15 @@ summary {
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
+    /* A section starts long before its stage is seen: only the stage takes the pointer. */
     .mundo {
       height: calc(100svh + var(--largo) + var(--entrada));
       view-timeline: --mundo block;
+      pointer-events: none;
+    }
+
+    .escena {
+      pointer-events: auto;
     }
 
     .mundo:last-of-type {
