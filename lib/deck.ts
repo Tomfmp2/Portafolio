@@ -18,6 +18,8 @@ export type StageChange = "push" | "sweep" | "iris";
 export interface SceneHandle {
   /** Steps inside the scene (default 1). */
   steps?: number;
+  /** Seconds until a step accepts input again (default 0.6). */
+  stepHold?: number;
   /** Adds the scene's content entrance to `tl` starting at `at`. */
   enter?(tl: gsap.core.Timeline, at: number, dir: Direction): void;
   /** Adds the scene's content exit to `tl` starting at `at`. */
@@ -39,12 +41,23 @@ type Listener = () => void;
  * Where the visitor is. Kept outside React so a language switch (which
  * remounts the content) lands back on the same scene and step.
  */
-export const deckState = { index: 0, step: 0 };
+export const deckState = {
+  index: 0,
+  step: 0,
+  /** The current scene has turned dark by itself (the hero's lights), so the controls must switch to light. */
+  dark: false,
+};
 const listeners = new Set<Listener>();
 
 export function setDeckPosition(index: number, step: number) {
+  if (index !== deckState.index) deckState.dark = false;
   deckState.index = index;
   deckState.step = step;
+  listeners.forEach((listener) => listener());
+}
+
+export function setDeckDark(dark: boolean) {
+  deckState.dark = dark;
   listeners.forEach((listener) => listener());
 }
 

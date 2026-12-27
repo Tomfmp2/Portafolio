@@ -14,9 +14,11 @@ interface SceneContextValue {
   /** False when the deck is off (reduced motion, no JS): the page is a plain document. */
   deck: boolean;
   register: (index: number, handle: SceneHandle | null) => void;
+  /** One step forward or back, as the wheel does. */
+  move: (dir: Direction) => void;
 }
 
-const SceneContext = createContext<SceneContextValue>({ index: 0, deck: false, register: () => {} });
+const SceneContext = createContext<SceneContextValue>({ index: 0, deck: false, register: () => {}, move: () => {} });
 
 /** Registers the scene's animations with the deck. Pass a stable object (useMemo) or refs inside it. */
 export function useScene(handle: SceneHandle) {
@@ -29,6 +31,9 @@ export function useScene(handle: SceneHandle) {
       get steps() {
         return latest.current.steps;
       },
+      get stepHold() {
+        return latest.current.stepHold;
+      },
       enter: (...args) => latest.current.enter?.(...args),
       leave: (...args) => latest.current.leave?.(...args),
       step: (...args) => latest.current.step?.(...args),
@@ -40,6 +45,10 @@ export function useScene(handle: SceneHandle) {
 /** This scene's position in the deck. */
 export function useSceneIndex() {
   return useContext(SceneContext).index;
+}
+
+export function useDeckMove() {
+  return useContext(SceneContext).move;
 }
 
 export function useDeckOn() {
@@ -79,6 +88,7 @@ export default function Deck({ scenes }: { scenes: DeckScene[] }) {
   const [on, setOn] = useState(false);
   const position = useSyncExternalStore(subscribeDeck, () => deckState.index * 100 + deckState.step, () => 0);
   const index = Math.floor(position / 100);
+  const dark = useSyncExternalStore(subscribeDeck, () => deckState.dark, () => false);
   const live = useRef({
     busy: false,
     /** Latest request made while busy: a step direction or a scene index (from a key, the controls, a link). */
@@ -193,14 +203,14 @@ export default function Deck({ scenes }: { scenes: DeckScene[] }) {
     const steps = handle?.steps ?? 1;
     const target = step + dir;
     if (handle?.step && target >= 0 && target < steps) {
-      const tl = begin(0.6);
+      const tl = begin(handle.stepHold ?? 0.6);
       handle.step(tl, target, dir);
       setDeckPosition(i, target);
       return;
     }
     nav.current.go(i + dir);
   };
-  const move = (dir: Direction) => nav.current.move(dir);
+  const move = useCallback((dir: Direction) => nav.current.move(dir), []);
   const go = (target: number, opts?: { hash?: boolean }) => nav.current.go(target, opts);
 
   // Input: wheel and touch through GSAP Observer, keys, the URL hash, and focus.
@@ -306,10 +316,10 @@ export default function Deck({ scenes }: { scenes: DeckScene[] }) {
   const pad = (n: number) => String(n).padStart(2, "0");
 
   return (
-    <SceneContext.Provider value={{ index: 0, deck: on, register }}>
+    <SceneContext.Provider value={{ index: 0, deck: on, register, move }}>
       <div ref={root} className="deck">
         {scenes.map((scene, i) => (
-          <SceneContext.Provider key={scene.id} value={{ index: i, deck: on, register }}>
+          <SceneContext.Provider key={scene.id} value={{ index: i, deck: on, register, move }}>
             <div id={scene.id} data-scene={i} tabIndex={-1} className={`scene ${i === 0 ? "is-active" : ""}`} aria-label={scene.label}>
               {scene.node}
             </div>
@@ -320,7 +330,7 @@ export default function Deck({ scenes }: { scenes: DeckScene[] }) {
       {on && (
         <>
           {/* The pagination of a print series: every scene's number, with an orange rule running after the current one. */}
-          <div className={`deck-bar ${index === 0 ? "is-home" : ""} ${scenes[index]?.night ? "is-night" : ""}`}>
+          <div className={`deck-bar ${index === 0 ? "is-home" : ""} ${scenes[index]?.night || dark ? "is-night" : ""}`}>
             <nav className="deck-pages" aria-label={d.scenes}>
               <ol>
                 {scenes.map((scene, i) => (

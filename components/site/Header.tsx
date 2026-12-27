@@ -15,6 +15,7 @@ export default function Header() {
   const [deckOn, setDeckOn] = useState(false);
   const scene = useSyncExternalStore(subscribeDeck, () => deckState.index, () => 0);
   const home = deckOn && scene === 0;
+  const dark = useSyncExternalStore(subscribeDeck, () => deckState.dark, () => false);
   // The section the visitor is in: the last header link whose scene is at or before the current one
   // (a project's own scenes still count as "Proyectos").
   const [current, setCurrent] = useState<string | null>(null);
@@ -92,7 +93,7 @@ export default function Header() {
 
   return (
     <>
-      <header className={`site-header ${backed && !open ? "is-solid" : ""} ${night && !open ? "is-night" : ""}`}>
+      <header className={`site-header ${backed && !open ? "is-solid" : ""} ${(night || dark) && !open ? "is-night" : ""}`}>
         <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-10 focus:rounded focus:bg-marker focus:px-3 focus:py-2">
           {t.meta.skip}
         </a>
