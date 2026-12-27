@@ -186,12 +186,29 @@
       pointer-events: none;
     }
 
-    .muro {
+    /* The last world comes off the wall like a film: the canvas draws it, and lets it be seen until then. */
+    .escena:not([data-plana]) .muro {
+      background: none;
+    }
+
+    .escena[data-plana] .muro {
       animation: sube cubic-bezier(0.3, 0, 0.35, 1) both;
       animation-timeline: --mundo;
       animation-range: contain 0svh contain 75svh;
     }
+
+    .pie,
+    .codigo {
+      animation: asoma linear both;
+      animation-timeline: --mundo;
+      animation-range: contain 48svh contain 70svh;
+    }
   }
+}
+
+@keyframes asoma {
+  from { opacity: 0; visibility: hidden; }
+  1% { visibility: visible; }
 }
 
 @keyframes sube {

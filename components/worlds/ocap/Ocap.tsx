@@ -27,6 +27,8 @@ const ORB_FLOOR = 0.62;
 /** Above this average, in milliseconds per frame, the shadows get simpler until the machine keeps up. */
 const SLOW_FRAME = 19;
 const LEAST_DETAIL = 0.4;
+/** Screens in which the film of the last world comes off the wall. */
+const PEELING = 0.75;
 /** Screens of scroll at which the afternoon starts and the night has come. */
 const EVENING = { from: 0.85, to: 1.6 };
 /** When the next world is about to open from the orb, it goes to wait in the middle. */
@@ -76,7 +78,7 @@ export default function Ocap() {
   useDarkWorld("ocap", night);
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ hour: 0, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, thinking: false, person: false });
+  const scene = useRef({ hour: 0, peel: 1, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, thinking: false, person: false });
 
   useEffect(() => {
     scene.current.person = !!turn?.person;
@@ -86,6 +88,7 @@ export default function Ocap() {
     const timeline = !still && CSS.supports("animation-timeline: view()");
     const hour = timeline ? Math.min(1, Math.max(0, (screens - EVENING.from) / (EVENING.to - EVENING.from))) : 1;
     scene.current.hour = hour;
+    scene.current.peel = timeline ? Math.min(1, Math.max(0, screens / PEELING)) : 1;
     scene.current.leaving = timeline && screens > FAREWELL.at;
     scene.current.covered = timeline && screens > COVERED;
     scene.current.visible = visible;
@@ -101,6 +104,7 @@ export default function Ocap() {
     let ready = false;
     let cancelled = false;
     let drawn = "";
+    let peeled = 1;
     let power = 0;
     let detail = 1;
     let last = 0;
@@ -118,7 +122,7 @@ export default function Ocap() {
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      const { hour, leaving, covered, visible, pointer, touched, thinking, person } = scene.current;
+      const { hour, peel, leaving, covered, visible, pointer, touched, thinking, person } = scene.current;
       if (!wall) return;
       if (!ready) {
         ready = wall.advance();
@@ -139,9 +143,15 @@ export default function Ocap() {
       const wanted = (person ? 0 : light.orb) * breath;
       power += (wanted - power) * (still ? 1 : 0.12);
       // By day nothing moves, so the last frame is still good.
-      const state = `${hour.toFixed(4)} ${power < 0.004 ? 0 : now}`;
-      if (state === drawn) return;
+      const filmed = peel < 1;
+      const state = `${hour.toFixed(4)} ${power < 0.004 ? 0 : now} ${filmed}`;
+      if (state === drawn) {
+        if (peel !== peeled) wall.peel(peel);
+        peeled = peel;
+        return;
+      }
       drawn = state;
+      peeled = peel;
       // Only consecutive frames say how fast the machine is.
       if (now - last < 120) pace += (now - last - pace) * 0.08;
       last = now;
@@ -158,7 +168,8 @@ export default function Ocap() {
         orb: { ...orb, radius: Math.min(0.092, aspect * 0.13), power },
         seconds,
         detail,
-      });
+      }, filmed);
+      if (filmed) wall.peel(peel);
       setCast(true);
     };
 

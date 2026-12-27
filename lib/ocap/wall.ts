@@ -31,6 +31,10 @@ const STRIPS = 6;
 /** Steps towards each light at full detail: among the letters, and in the grain of the concrete. */
 const STEPS = { letters: 26, grain: 6 };
 
+/** How much the film leans when it comes off, for each unit of aspect, and the radius of its fold. */
+const LEAN = 0.34;
+const CURL = { from: 0.05, to: 0.12 };
+
 /** 1 on top of the letters and 0 on the wall. The slope between them is wide enough in pixels not to show teeth. */
 const STANDING = `
 float standing(float d) {
@@ -255,18 +259,87 @@ void main() {
   o_colour = vec4(pow(colour, vec3(1.0 / 2.2)) + (dither - 0.5) / 200.0, 1.0);
 }`;
 
+/**
+ * The film that has kept the concrete damp since the last world: it comes off from a corner and
+ * folds back over itself. What is still stuck to the wall is left transparent, because it is the
+ * last world itself; only the wall that has been uncovered and the back of the film are drawn.
+ */
+const FILM = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D u_lit;
+/** The way in which the film comes off, how far it has gone and the radius of the fold. */
+uniform vec4 u_fold;
+out vec4 o_colour;
+${NOISE}
+const float HALF_TURN = 3.14159265;
+const vec3 BACK = vec3(0.88, 0.056, 0.005), SUN = vec3(-0.47, -0.55, 0.69);
+
+/** How far out of the film a point is. It ends past the corner of the stage: enough for its tip to be seen as soon as it comes off. */
+float outside(vec2 p) {
+  vec2 d = p - vec2(u_size.x / u_size.y, 1.0) - 0.20;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+vec3 film(vec3 n, float lift) {
+  vec3 mirrored = reflect(vec3(0.0, 0.0, -1.0), n);
+  float window_ = smoothstep(0.70, 0.93, dot(mirrored, normalize(vec3(-0.55, -0.62, 0.62))));
+  float wall = smoothstep(-0.2, 1.0, dot(mirrored, normalize(vec3(0.75, 0.55, 0.2))));
+  vec3 colour = BACK * (0.26 + 1.05 * max(dot(n, SUN), 0.0) * lift);
+  colour += vec3(1.0, 0.90, 0.78) * (window_ * 0.70 + 0.012) * lift;
+  return colour + vec3(0.60, 0.30, 0.14) * wall * wall * 0.10 + vec3(0.9, 0.5, 0.3) * pow(1.0 - n.z, 4.0) * 0.08;
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
+  vec2 way = u_fold.xy, from = p - vec2(u_size.x / u_size.y, 1.0);
+  float curl = u_fold.w, pixel = 1.0 / u_size.y;
+  // Something so light never folds along a straight line.
+  float along = dot(from, vec2(-way.y, way.x));
+  float ahead = dot(from, way) - u_fold.z - 0.022 * sin(along * 3.7 + u_fold.z * 4.0) - 0.008 * sin(along * 11.0 - u_fold.z * 9.0);
+
+  // The wall, in the shade of the film until it is far enough.
+  float gap = max(-ahead - curl, 0.0);
+  float shade = mix(0.30, 1.0, smoothstep(curl * 0.4, curl * 2.8, gap)) * (1.0 - 0.6 * exp(-gap / (curl * 0.25)));
+  o_colour = vec4(texelFetch(u_lit, ivec2(gl_FragCoord.xy), 0).rgb * pow(shade, 1.0 / 2.2), 1.0) * step(ahead, 0.0);
+  if (ahead < -curl - pixel) return;
+
+  // The point of the film that is seen here, once it is unrolled.
+  float over = clamp(-ahead / curl, 0.0, 1.0);
+  float unrolled = ahead < 0.0 ? curl * (HALF_TURN - asin(over)) : HALF_TURN * curl + ahead;
+  vec2 at = p - way * (ahead + unrolled);
+  float beyond = outside(at);
+  if (ahead > 0.0) o_colour = vec4(0.0, 0.0, 0.0, 0.42 * exp(-max(beyond, 0.0) / 0.045));
+  if (beyond > pixel) return;
+
+  vec3 n = vec3(-way * over, sqrt(1.0 - over * over));
+  const float STEP = 0.02;
+  float here = cloud(at * 5.0 + 9.0, 2);
+  vec2 wrinkles = vec2(cloud(at * 5.0 + vec2(STEP * 5.0, 0.0) + 9.0, 2), cloud(at * 5.0 + vec2(0.0, STEP * 5.0) + 9.0, 2)) - here;
+  // It bends again next to its edge, that hangs loose.
+  n = normalize(n + vec3(wrinkles * 1.5 - way * 0.45 * exp(beyond / 0.07), 0.0));
+  vec3 colour = film(n, mix(0.62, 1.0, smoothstep(0.0, curl * 1.4, ahead + curl)));
+  colour += vec3(1.0, 0.42, 0.16) * exp(-abs(beyond) / (pixel * 1.6)) * 0.35;
+  float cover = smoothstep(pixel, -pixel, beyond) * smoothstep(-curl - pixel, -curl + pixel, ahead);
+  float grain = noise(gl_FragCoord.xy * 0.7) - 0.5;
+  o_colour = mix(o_colour, vec4(pow(colour, vec3(1.0 / 2.2)) + grain / 120.0, 1.0), cover);
+}`;
+
 export class Wall {
   private readonly gl: WebGL2RenderingContext;
   private readonly mouldShader: Shader;
   private readonly castShader: Shader;
   private readonly lightShader: Shader;
+  private readonly filmShader: Shader;
   private readonly chance: WebGLTexture;
   private readonly mouldTarget: WebGLFramebuffer;
   private readonly castTarget: WebGLFramebuffer;
+  private readonly litTarget: WebGLFramebuffer;
   private field: WebGLTexture | null = null;
   private mould: WebGLTexture | null = null;
   private relief: WebGLTexture | null = null;
   private slope: WebGLTexture | null = null;
+  private lit: WebGLTexture | null = null;
   private size = { width: 0, height: 0 };
   /** Grows each time a wall is asked for: only the last one is cast. */
   private order = 0;
@@ -275,7 +348,7 @@ export class Wall {
 
   /** Null when the browser cannot draw into textures with decimals, which the relief needs. */
   static create(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
+    const gl = canvas.getContext("webgl2", { antialias: false, depth: false, powerPreference: "high-performance" });
     if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return null;
     return new Wall(gl);
   }
@@ -285,8 +358,10 @@ export class Wall {
     this.mouldShader = new Shader(gl, WHOLE_CANVAS, MOULD);
     this.castShader = new Shader(gl, WHOLE_CANVAS, CAST);
     this.lightShader = new Shader(gl, WHOLE_CANVAS, LIGHT);
+    this.filmShader = new Shader(gl, WHOLE_CANVAS, FILM);
     this.mouldTarget = gl.createFramebuffer()!;
     this.castTarget = gl.createFramebuffer()!;
+    this.litTarget = gl.createFramebuffer()!;
     gl.bindVertexArray(gl.createVertexArray());
     this.chance = chanceTexture(gl);
   }
@@ -318,25 +393,27 @@ export class Wall {
   private prepare(size: { width: number; height: number }, sheet: HTMLCanvasElement, field: Float32Array) {
     const { gl } = this;
     this.size = size;
-    for (const old of [this.field, this.mould, this.relief, this.slope]) gl.deleteTexture(old);
+    for (const old of [this.field, this.mould, this.relief, this.slope, this.lit]) gl.deleteTexture(old);
     this.field = this.texture(gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sheet.width, sheet.height, 0, gl.RED, gl.FLOAT, field);
-    const plate = (filter: number) => {
+    const plate = (filter: number, format: number = gl.RGBA16F) => {
       const texture = this.texture(filter);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, size.width, size.height);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format, size.width, size.height);
       return texture;
     };
     this.mould = plate(gl.NEAREST);
     this.relief = plate(gl.LINEAR);
     this.slope = plate(gl.NEAREST);
+    this.lit = plate(gl.NEAREST, gl.RGBA8);
     this.attach(this.mouldTarget, [this.mould]);
     this.attach(this.castTarget, [this.relief, this.slope]);
+    this.attach(this.litTarget, [this.lit]);
     this.strip = 0;
   }
 
   /** Does the next strip. True when the whole wall is ready to be lit. */
   advance() {
-    if (this.measuring || !this.relief || !this.mouldShader.ready || !this.castShader.ready || !this.lightShader.ready) return false;
+    if (this.measuring || !this.relief || !this.mouldShader.ready || !this.castShader.ready || !this.lightShader.ready || !this.filmShader.ready) return false;
     if (this.strip >= STRIPS * 2) return true;
     const { gl, size: { width, height } } = this;
     const moulding = this.strip < STRIPS;
@@ -357,10 +434,11 @@ export class Wall {
     return this.strip >= STRIPS * 2;
   }
 
-  light({ sun, sunColour, sky, orb, seconds, detail }: Light) {
+  /** Lights the wall. While it is under the film, what is seen is up to `peel`. */
+  light({ sun, sunColour, sky, orb, seconds, detail }: Light, covered: boolean) {
     const { gl, lightShader: shader, size: { width, height } } = this;
     if (gl.canvas.width !== width || gl.canvas.height !== height) Object.assign(gl.canvas, { width, height });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, covered ? this.litTarget : null);
     gl.viewport(0, 0, width, height);
     shader.use();
     this.bind(shader, "u_relief", this.relief, 0);
@@ -372,6 +450,22 @@ export class Wall {
     gl.uniform4f(shader.at("u_orb"), orb.x, orb.y, orb.radius, orb.power);
     gl.uniform1f(shader.at("u_seconds"), seconds);
     gl.uniform2i(shader.at("u_steps"), Math.ceil(STEPS.letters * detail), Math.ceil(STEPS.grain * detail));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Draws the last light with part of the film still on the wall: from 0, all of it, to 1. */
+  peel(progress: number) {
+    const { gl, filmShader: shader, size: { width, height } } = this;
+    const aspect = width / height, lean = Math.atan(aspect * LEAN);
+    const curl = CURL.from + (CURL.to - CURL.from) * progress;
+    const end = aspect * Math.sin(lean) + Math.cos(lean) + curl * 1.4;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    shader.use();
+    this.bind(shader, "u_lit", this.lit, 0);
+    this.bind(shader, "u_chance", this.chance, 1);
+    gl.uniform2f(shader.at("u_size"), width, height);
+    gl.uniform4f(shader.at("u_fold"), -Math.sin(lean), -Math.cos(lean), -curl * 1.4 + (end + curl * 1.4) * progress ** 1.12, curl);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
