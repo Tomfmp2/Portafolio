@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { useLanguage } from "@/hooks/use-language";
 import { links } from "@/lib/content";
-import { gsap, initGSAP, MEDIA } from "@/lib/gsap";
-import { MARKER } from "@/lib/palette";
-import { useDeckOn, useScene } from "./Deck";
-import Workstation from "./Workstation";
+import { deckState, setDeckDark, subscribeDeck } from "@/lib/deck";
+import { createRig, keyIndex, Terminal, type Action } from "@/lib/desk";
+import { gsap } from "@/lib/gsap";
+import { useDeckMove, useDeckOn, useScene } from "./Deck";
+import InsideScreen from "./InsideScreen";
+import type DeskScreen from "./three/DeskScreen";
+
+// The 3D is the heaviest code on the page: it loads after the text, over a still of the same view.
+const Desk = dynamic(() => import("./three/Desk"), { ssr: false });
 
 const SOCIAL = [
   { short: "Gh", label: "GitHub", href: links.github },
@@ -15,155 +21,275 @@ const SOCIAL = [
   { short: "@", label: "Email", href: `mailto:${links.email}` },
 ];
 
-/** Seconds per typed character, after a command, and before the terminal starts over. */
-const TYPE = 0.055;
-const RUN = 0.45;
-const HOLD = 2.8;
-/** How far (px) the nearest piece of the illustration drifts with the pointer. */
-const DRIFT = 12;
+/** Seconds per character when the terminal types by itself, and the cursor's beat (ms). */
+const TYPE = 0.05;
+const BLINK = 530;
+/** Seconds the camera takes into the monitor and back. */
+const DIVE = 1.5;
+const RETURN = 1.3;
+
+/** WebGL 2 available, and a visitor who hasn't asked to save data. */
+function canRender3D() {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (connection?.saveData) return false;
+  const context = document.createElement("canvas").getContext("webgl2");
+  context?.getExtension("WEBGL_lose_context")?.loseContext();
+  return context !== null;
+}
+
+const atDesk = () => deckState.index === 0 && deckState.step === 0;
 
 /**
- * The opening scene, composed like a gallery print: a short stack of type on
- * the left (name, role in orange, a three-line motto) and a line-art
- * workstation on the right whose terminal really runs, its lights blink and
- * its pieces drift apart with the pointer. An orange block rises from the
- * bottom edge under it.
+ * The opening scene: the name on the left and, on the right, a working desk. What the visitor types
+ * goes down on its keyboard and into its terminal, the lamp and the orange button switch the lights,
+ * and going forward takes the camera into the monitor, where the first project is running.
  */
 export default function Hero() {
   const { t } = useLanguage();
   const h = t.hero;
   const root = useRef<HTMLElement>(null);
-  const live = useRef<{ start: () => void; stop: () => void; clear: () => void } | null>(null);
+  const art = useRef<HTMLDivElement>(null);
   const deck = useDeckOn();
+  const move = useDeckMove();
+  const inside = useSyncExternalStore(subscribeDeck, () => deckState.index === 0 && deckState.step === 1, () => false);
+
+  const rig = useMemo(createRig, []);
+  const terminal = useMemo(() => new Terminal(h.terminal), [h.terminal]);
+  const [screen, setScreen] = useState<DeskScreen | null>(null);
+  const screenRef = useRef<DeskScreen | null>(null);
+  const [live, setLive] = useState(false);
+  const [night, setNight] = useState(false);
+  const nightRef = useRef(false);
+  /** The project's command was typed by the visitor, so the dive doesn't type it again. */
+  const launched = useRef(false);
 
   const q = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
   const qa = (selector: string) => Array.from(root.current?.querySelectorAll<HTMLElement>(selector) ?? []);
 
+  const repaint = useCallback(() => {
+    screenRef.current?.draw();
+    rig.repaint();
+  }, [rig]);
+
+  /* ---------- Loading the 3D ---------- */
+
   useEffect(() => {
-    const el = root.current;
-    if (!el || !deck) return;
-    initGSAP();
-    const svg = el.querySelector<SVGSVGElement>(".workstation");
-    if (!svg) return;
-    const $ = <T extends Element>(s: string) => Array.from(svg.querySelectorAll<T>(s));
-
-    // The terminal: each command is typed with the cursor following it, then its output prints.
-    const lines = $<SVGTextElement>("[data-cmd], [data-out]");
-    const prompts = $<SVGTextElement>("[data-prompt]");
-    const cursor = svg.querySelector<SVGRectElement>("[data-cursor]");
-    const charWidth = (() => {
-      const first = $<SVGTextElement>("[data-cmd]")[0];
-      return first ? first.getComputedTextLength() / (first.dataset.cmd?.length || 1) : 6.4;
-    })();
-    const placeCursor = (line: SVGTextElement, chars: number) =>
-      gsap.set(cursor, { attr: { x: Number(line.getAttribute("x")) + chars * charWidth, y: Number(line.getAttribute("y")) - 9 } });
-    const clear = () => {
-      lines.forEach((line) => (line.dataset.cmd !== undefined ? (line.textContent = "") : gsap.set(line, { opacity: 0 })));
-      gsap.set(prompts, { opacity: (i: number) => (i === 0 ? 1 : 0) });
-      if (lines[0]) placeCursor(lines[0], 0);
+    if (!deck || !canRender3D()) return;
+    let on = true;
+    const load = async () => {
+      const { default: Screen } = await import("./three/DeskScreen");
+      const next = new Screen(terminal);
+      await next.loadFont();
+      if (!on) return;
+      next.draw();
+      screenRef.current = next;
+      setScreen(next);
     };
-    const terminal = gsap.timeline({ paused: true, repeat: -1, repeatDelay: HOLD });
-    terminal.call(clear, [], 0);
-    let at = 0.4;
-    lines.forEach((line) => {
-      const cmd = line.dataset.cmd;
-      if (cmd !== undefined) {
-        const prompt = line.previousElementSibling;
-        terminal.set(prompt, { opacity: 1 }, at);
-        const typed = { n: 0 };
-        terminal.to(typed, {
-          n: cmd.length,
-          duration: cmd.length * TYPE,
-          ease: "none",
-          onStart: () => placeCursor(line, 0),
-          onUpdate: () => {
-            const n = Math.round(typed.n);
-            line.textContent = cmd.slice(0, n);
-            placeCursor(line, n);
-          },
-        }, at);
-        at += cmd.length * TYPE + RUN;
-      } else {
-        terminal.set(line, { opacity: 1 }, at);
-        at += 0.25;
-      }
-    });
-    // Back to the empty prompt at the bottom, waiting.
-    const last = prompts[prompts.length - 1];
-    terminal.call(() => {
-      gsap.set(last, { opacity: 1 });
-      gsap.set(cursor, { attr: { x: 208, y: 263 } });
-    }, [], at);
-
-    const blink = gsap.to(cursor, { opacity: 0, duration: 0.5, ease: "steps(1)", repeat: -1, yoyo: true, paused: true });
-    // Each status light flickers on its own irregular beat.
-    const leds = gsap.timeline({ paused: true });
-    $("[data-led]").forEach((led) => leds.to(led, { fill: MARKER, duration: 0.09, repeat: -1, yoyo: true, repeatDelay: gsap.utils.random(0.4, 2.2) }, gsap.utils.random(0, 1.5)));
-    const steam = gsap.fromTo($("[data-steam]"), { y: 6, opacity: 0 }, { y: -10, opacity: 0.7, duration: 1.6, ease: "sine.inOut", repeat: -1, yoyo: true, stagger: 0.55, paused: true });
-
-    // Parallax: nearer pieces drift further with the pointer, so the drawing gains depth.
-    const pieces = $<SVGGElement>("[data-piece]");
-    const drift = pieces.map((piece) => {
-      const depth = Number(piece.dataset.depth) || 1;
-      return { depth, x: gsap.quickTo(piece, "x", { duration: 0.9, ease: "power3.out" }), y: gsap.quickTo(piece, "y", { duration: 0.9, ease: "power3.out" }) };
-    });
-    let active = false;
-    const onMove = (e: PointerEvent) => {
-      if (!active) return;
-      const nx = e.clientX / window.innerWidth - 0.5;
-      const ny = e.clientY / window.innerHeight - 0.5;
-      drift.forEach((d) => (d.x(-nx * DRIFT * d.depth), d.y(-ny * DRIFT * 0.6 * d.depth)));
-    };
-    if (matchMedia(MEDIA.finePointer).matches) window.addEventListener("pointermove", onMove, { passive: true });
-
-    live.current = {
-      clear,
-      start() {
-        active = true;
-        terminal.restart();
-        blink.play();
-        leds.play();
-        steam.play();
-      },
-      stop() {
-        active = false;
-        drift.forEach((d) => (d.x(0), d.y(0)));
-        terminal.pause();
-        blink.pause();
-        leds.pause();
-        steam.pause();
-      },
-    };
-
+    // Safari has no requestIdleCallback.
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(load, { timeout: 1200 }) : window.setTimeout(load, 300);
     return () => {
-      live.current = null;
-      window.removeEventListener("pointermove", onMove);
-      [terminal, blink, leds, steam].forEach((anim) => anim.revert());
-      lines.forEach((line) => line.dataset.cmd !== undefined && (line.textContent = line.dataset.cmd));
+      on = false;
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle);
+      else clearTimeout(idle);
+      screenRef.current = null;
+      setScreen(null);
+      setLive(false);
     };
-  }, [deck]);
+  }, [deck, terminal]);
+
+  useEffect(() => {
+    if (!screen) return;
+    const blink = window.setInterval(() => {
+      if (!atDesk() || document.hidden) return;
+      screen.cursor = !screen.cursor;
+      repaint();
+    }, BLINK);
+    return () => clearInterval(blink);
+  }, [repaint, screen]);
+
+  /* ---------- Lights ---------- */
+
+  const showDark = useCallback((dark: boolean) => {
+    root.current?.classList.toggle("is-dark", dark);
+    if (deckState.index === 0) setDeckDark(dark);
+  }, []);
+
+  const toggleLight = useCallback(() => {
+    const next = !nightRef.current;
+    nightRef.current = next;
+    setNight(next);
+    showDark(next);
+    gsap.to(rig, { night: next ? 1 : 0, duration: 0.7, ease: "power2.inOut", overwrite: "auto", onUpdate: () => rig.invalidate() });
+  }, [rig, showDark]);
+
+  /* ---------- Typing ---------- */
+
+  const act = useCallback(
+    (action: Action) => {
+      if (action === "light") toggleLight();
+      else if (action === "ocap") location.hash = "#ocap";
+      else if (action === "contact") location.hash = "#contacto";
+      else {
+        launched.current = true;
+        move(1);
+      }
+    },
+    [move, toggleLight]
+  );
+
+  const type = useCallback(
+    (key: string) => {
+      const action = terminal.type(key);
+      if (screenRef.current) screenRef.current.cursor = true;
+      repaint();
+      if (action) act(action);
+    },
+    [act, repaint, terminal]
+  );
+
+  useEffect(() => {
+    if (!live) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!atDesk() || e.ctrlKey || e.metaKey || e.altKey || document.documentElement.classList.contains("menu-open")) return;
+      // Space and the arrows move the deck; Enter and Space on a control belong to that control.
+      if (e.key === " " || (e.key === "Enter" && (e.target as HTMLElement | null)?.closest?.("a, button"))) return;
+      if (e.key.length > 1 && e.key !== "Enter" && e.key !== "Backspace") return;
+      rig.press(keyIndex(e.key));
+      type(e.key);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [live, rig, type]);
+
+  useEffect(() => {
+    if (!inside) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.documentElement.classList.contains("menu-open") && move(-1);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inside, move]);
+
+  /** The desk types `command` on its own, key by key. Returns when it ends. */
+  const autotype = (tl: gsap.core.Timeline, command: string, at: number) => {
+    tl.call(() => void (terminal.input = ""), [], at);
+    [...command, "Enter"].forEach((key, i) =>
+      tl.call(() => {
+        rig.press(keyIndex(key));
+        terminal.type(key);
+        repaint();
+      }, [], at + i * TYPE)
+    );
+    return at + (command.length + 1) * TYPE;
+  };
+
+  /* ---------- Transitions ---------- */
+
+  const words = () => qa("[data-line], [data-hero-in]");
+
+  /** The desk as the visitor finds it: out of the monitor, with the lights as they left them. */
+  const reset = () => {
+    gsap.killTweensOf(rig, "zoom,arrival");
+    Object.assign(rig, { zoom: 0, arrival: 1 });
+    if (screenRef.current) Object.assign(screenRef.current, { still: null, power: 1 });
+    gsap.set(q("[data-inside]"), { autoAlpha: 0 });
+    gsap.set(art.current, { autoAlpha: 1 });
+    showDark(nightRef.current);
+    repaint();
+  };
+
+  /** Hangs the project's still on the monitor, exactly where the page will show its video. */
+  const hangStill = async () => {
+    const [frame, stage, screen] = [q("[data-still]"), root.current, screenRef.current];
+    if (!(frame instanceof HTMLVideoElement) || !stage || !screen) return;
+    const { pageToGlass } = await import("./three/Desk");
+    const image = new Image();
+    image.src = frame.poster;
+    await image.decode().catch(() => {});
+    const page = stage.getBoundingClientRect();
+    const r = frame.getBoundingClientRect();
+    const box = pageToGlass(new DOMRect(r.x - page.x, r.y - page.y, r.width, r.height), page.width, page.height);
+    if (image.naturalWidth) screen.still = { image, box, open: screen.still?.open ?? 0 };
+  };
+
+  const dive = (tl: gsap.core.Timeline) => {
+    root.current?.closest(".scene")?.scrollTo(0, 0);
+    void hangStill();
+    const at = launched.current ? 0.05 : autotype(tl, h.terminal.commands.feria, 0) + 0.05;
+    launched.current = false;
+    const opening = { open: 0 };
+    tl.to(rig, { zoom: 1, duration: DIVE, ease: "power3.inOut", onUpdate: () => rig.invalidate() }, at);
+    tl.to(opening, {
+      open: 1,
+      duration: 0.6,
+      ease: "power2.out",
+      onUpdate: () => {
+        if (screenRef.current?.still) screenRef.current.still.open = opening.open;
+        repaint();
+      },
+    }, at + 0.35);
+    tl.to(qa("[data-line]"), { yPercent: -105, duration: 0.5, ease: "power3.in", stagger: 0.03 }, at);
+    tl.to(qa("[data-hero-in]"), { autoAlpha: 0, duration: 0.3, ease: "power2.in" }, at);
+    tl.to(q("[data-hero-block]"), { scaleY: 0, transformOrigin: "50% 100%", duration: 0.5, ease: "power3.in" }, at);
+    tl.call(() => showDark(true), [], at + 0.65);
+    const landed = at + DIVE - 0.12;
+    tl.fromTo(q("[data-inside]"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.25, ease: "none" }, landed);
+    tl.set(art.current, { autoAlpha: 0 }, landed + 0.25);
+    tl.fromTo(qa("[data-inside-line]"), { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "power3.out", stagger: 0.07 }, landed + 0.05);
+  };
+
+  const surface = (tl: gsap.core.Timeline) => {
+    tl.set(art.current, { autoAlpha: 1 }, 0);
+    tl.to(q("[data-inside]"), { autoAlpha: 0, duration: 0.25, ease: "none" }, 0);
+    tl.to(rig, { zoom: 0, duration: RETURN, ease: "power3.inOut", onUpdate: () => rig.invalidate() }, 0.05);
+    tl.call(() => showDark(nightRef.current), [], 0.01);
+    tl.call(() => {
+      if (screenRef.current) screenRef.current.still = null;
+      repaint();
+    }, [], 0.75);
+    tl.set(words(), { autoAlpha: 1 }, 0.7);
+    tl.fromTo(qa("[data-line]"), { yPercent: 105 }, { yPercent: 0, duration: 0.8, ease: "expo.out", stagger: 0.06 }, 0.7);
+    tl.fromTo(qa("[data-hero-in]"), { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out", stagger: 0.05 }, 0.9);
+    tl.to(q("[data-hero-block]"), { scaleY: 1, duration: 0.7, ease: "expo.out" }, 0.8);
+  };
 
   useScene({
-    // The print is laid out piece by piece: the orange block rises, the type is pulled up line by
-    // line, the workstation is set down object by object, its keys drop in and the CRT warms up.
+    steps: 2,
+    stepHold: DIVE + 0.3,
+    // The type is pulled up line by line while the camera comes round the desk and the tube warms up.
     enter(tl, at) {
-      live.current?.clear();
-      tl.set(qa("[data-line], [data-hero-in], [data-piece], [data-hero-block]"), { visibility: "visible" }, 0);
+      reset();
+      terminal.reset();
+      tl.set([...words(), art.current, q("[data-hero-block]")], { visibility: "visible" }, 0);
       tl.fromTo(q("[data-hero-block]"), { scaleY: 0 }, { scaleY: 1, transformOrigin: "50% 100%", duration: 0.9, ease: "expo.out" }, at);
       tl.fromTo(qa("[data-line]"), { yPercent: 105 }, { yPercent: 0, duration: 1, ease: "expo.out", stagger: 0.09 }, at + 0.1);
       tl.fromTo(qa("[data-hero-in]"), { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out", stagger: 0.08 }, at + 0.55);
-      tl.fromTo(qa("[data-piece]"), { yPercent: 18, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 1.1, ease: "expo.out", stagger: 0.09 }, at + 0.25);
-      tl.fromTo(qa("[data-key]"), { y: -16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "back.out(2.5)", stagger: { each: 0.008, from: "random" } }, at + 0.85);
-      tl.fromTo(q("[data-screen]"), { scaleY: 0.02, scaleX: 0.6, transformOrigin: "50% 50%" }, { scaleY: 1, scaleX: 1, duration: 0.55, ease: "expo.out" }, at + 1.25);
-      tl.call(() => live.current?.start(), [], at + 1.6);
+      tl.fromTo(art.current, { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, at + 0.1);
+      tl.fromTo(rig, { arrival: 0 }, { arrival: 1, duration: 2, ease: "expo.out", onUpdate: () => rig.invalidate() }, at + 0.1);
+      const tube = { power: 0 };
+      tl.fromTo(tube, { power: 0 }, {
+        power: 1,
+        duration: 0.7,
+        ease: "power2.inOut",
+        onUpdate: () => {
+          if (screenRef.current) screenRef.current.power = tube.power;
+          repaint();
+        },
+      }, at + 0.5);
+      // Lands on the finished state even if the visitor moves on or the 3D arrives late.
+      autotype(tl, h.terminal.list, at + 1.5);
+      tl.call(() => showDark(nightRef.current), [], at + 0.01);
     },
-    // Everything is lifted off the print again, the block sinking back under the edge.
     leave(tl, at, dir) {
-      tl.call(() => live.current?.stop(), [], at);
-      tl.to(qa("[data-line]"), { yPercent: -105 * dir, duration: 0.5, ease: "power3.in", stagger: 0.04 }, at);
-      tl.to(qa("[data-hero-in]"), { opacity: 0, y: -16, duration: 0.35, ease: "power2.in" }, at);
-      tl.to(qa("[data-piece]"), { yPercent: 22, opacity: 0, duration: 0.55, ease: "power3.in", stagger: { each: 0.05, from: "end" } }, at);
+      if (deckState.step === 0) {
+        tl.to(qa("[data-line]"), { yPercent: -105 * dir, duration: 0.5, ease: "power3.in", stagger: 0.04 }, at);
+        tl.to(qa("[data-hero-in]"), { opacity: 0, y: -16, duration: 0.35, ease: "power2.in" }, at);
+        tl.to(rig, { arrival: 0.55, duration: 0.8, ease: "power2.in", onUpdate: () => rig.invalidate() }, at);
+        tl.to(art.current, { opacity: 0, duration: 0.45, ease: "power2.in" }, at + 0.3);
+      }
       tl.to(q("[data-hero-block]"), { scaleY: 0, transformOrigin: "50% 100%", duration: 0.5, ease: "power3.in" }, at + 0.1);
+    },
+    step(tl, to) {
+      if (to === 1) dive(tl);
+      else surface(tl);
     },
   });
 
@@ -202,8 +328,19 @@ export default function Hero() {
             <span aria-hidden="true"> →</span>
           </a>
         </div>
-        <div className="hero-art">
-          <Workstation title={h.art} />
+        <div className="hero-desk">
+          <div ref={art} className="hero-art">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a fixed still with its own transparent encoding */}
+            <img src="/3d/puesto.webp" width={1220} height={1000} alt={h.art} fetchPriority="high" className={live ? "is-replaced" : ""} />
+          </div>
+          <p data-hero-in className="hero-hint" hidden={!live}>
+            <span className="hero-hint-keys">{h.hint}</span>
+            <span className="hero-hint-touch">{h.hintTouch}</span>
+            <button type="button" onClick={toggleLight}>
+              {night ? h.lightOn : h.lightOff}
+            </button>
+            .
+          </p>
         </div>
         <ul data-hero-in className="hero-social">
           {SOCIAL.map((s) => (
@@ -218,7 +355,13 @@ export default function Hero() {
           {h.folio}
         </p>
       </div>
+      {screen && (
+        <div className={`hero-stage ${live ? "is-live" : ""}`}>
+          <Desk rig={rig} screen={screen} art={art} onReady={() => setLive(true)} onKey={type} onLight={toggleLight} onScreen={() => atDesk() && move(1)} />
+        </div>
+      )}
       <span data-hero-block className="hero-block" aria-hidden="true" />
+      {deck && <InsideScreen open={inside} onBack={() => move(-1)} />}
     </section>
   );
 }

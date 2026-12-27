@@ -527,9 +527,12 @@
    */
   .hero-layout {
     position: relative;
+    z-index: 1;
+    /* The type floats over the 3D: only its links and buttons take the pointer. */
+    pointer-events: none;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'title' 'kicker' 'art' 'tagline' 'actions' 'social';
+    grid-template-areas: 'title' 'kicker' 'desk' 'tagline' 'actions' 'social';
     align-content: center;
     min-height: 100%;
     padding-top: clamp(5rem, 11vh, 6.5rem);
@@ -540,7 +543,7 @@
       /* The type column is as wide as the name, so the name is never cut; the drawing takes the rest. */
       grid-template-columns: max-content minmax(0, 1fr);
       grid-template-rows: 1fr auto auto auto auto 1fr;
-      grid-template-areas: '. art' 'title art' 'kicker art' 'tagline art' 'actions art' '. art';
+      grid-template-areas: '. desk' 'title desk' 'kicker desk' 'tagline desk' 'actions desk' '. desk';
       column-gap: 3vw;
       align-content: stretch;
       min-height: 100dvh;
@@ -585,6 +588,10 @@
     letter-spacing: 0.03em;
     text-transform: uppercase;
   }
+  @media (max-width: 1023px) {
+    /* One line, so the whole scene fits a phone. */
+    .hero-tagline .hero-mask { display: inline-block; margin-right: 0.35em; }
+  }
   .hero-actions {
     grid-area: actions;
     display: flex;
@@ -622,22 +629,35 @@
     background: var(--marker);
     color: var(--ink);
   }
-  .hero-art {
-    grid-area: art;
+  .hero-layout :is(a, button) {
+    pointer-events: auto;
+  }
+  /* Keeps the hint's line free, so nothing moves when the 3D arrives. */
+  .hero-desk {
+    grid-area: desk;
     align-self: center;
-    margin-block: clamp(1rem, 3vh, 2rem);
+    position: relative;
+    padding-bottom: 2rem;
   }
   @media (min-width: 1024px) {
-    .hero-art {
-      margin-block: 0;
+    /* The lamp and the plant may reach up beside the header, which is empty there. */
+    .hero-desk {
+      margin-top: -3.5rem;
     }
   }
-  .workstation {
-    display: block;
+  /* The desk's frame: as tall as the page leaves free, in the 3D view's proportion (VIEW in three/Desk.tsx). */
+  .hero-art {
+    width: min(100%, var(--free, 70vh) * 1.22, (92.5vh - 9.75rem) * 1.22);
+    margin-inline: auto;
+    aspect-ratio: 1.22;
+  }
+  .hero-art img {
     width: 100%;
-    height: auto;
-    max-height: 64vh;
-    overflow: visible;
+    height: 100%;
+    transition: opacity 0.4s 0.35s;
+  }
+  .hero-art img.is-replaced {
+    opacity: 0;
   }
   .hero-social {
     grid-area: social;
@@ -677,6 +697,11 @@
       font-weight: 600;
     }
   }
+  /* Low phones: the links stay in the contact scene and the desk shrinks, so the scene still fits. */
+  @media (max-width: 1023px) and (max-height: 740px) {
+    .hero-social { display: none; }
+    .hero-art { --free: max(12rem, 100svh - 28.5rem); }
+  }
   /* The orange block rising from the bottom edge under the drawing (wide screens only). */
   .hero-block {
     display: none;
@@ -694,55 +719,157 @@
     }
   }
 
-  /* The workstation's line work. Fills stay on the palette, so the drawing follows the tokens. */
-  .workstation :is(rect, polygon, ellipse, circle, path, line) {
-    stroke: var(--ink);
-    stroke-width: 2.2;
-    stroke-linejoin: round;
-    stroke-linecap: round;
+  /* The 3D desk: a full-page canvas behind the type, framed by .hero-art (see three/Desk.tsx). */
+  .hero-stage {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.5s;
+    touch-action: pan-y;
   }
-  .workstation .ws-light { fill: #f6f6f6; }
-  .workstation .ws-top { fill: #ececec; }
-  .workstation .ws-shade { fill: #bdbdbd; }
-  .workstation .ws-bezel { fill: #e6e6e6; }
-  .workstation .ws-solid { fill: var(--ink); }
-  .workstation .ws-accent { fill: var(--marker); }
-  .workstation .ws-accent-fill { fill: var(--marker); stroke-width: 1.2; }
-  .workstation .ws-screen { fill: #151515; }
-  .workstation .ws-line { fill: none; }
-  .workstation .ws-hatch { fill: url(#ws-hatch); }
-  .workstation .ws-thin { stroke-width: 1.4; }
-  .workstation .ws-key { stroke-width: 1.1; }
-  .workstation .ws-ground { stroke: #b5b5b5; stroke-width: 1.2; }
-  .workstation .ws-hatch-line { stroke: var(--ink); stroke-width: 0.9; opacity: 0.32; }
-  .workstation .ws-cable { fill: none; stroke-width: 2.6; }
-  .workstation .ws-handle-outer { fill: none; stroke-width: 9; }
-  .workstation .ws-handle-inner { fill: none; stroke: #f6f6f6; stroke-width: 4.6; }
-  .workstation .ws-steam { fill: none; stroke-width: 1.6; opacity: 0.6; }
-  .workstation .ws-glare { fill: #ffffff; stroke: none; opacity: 0.07; }
-  .workstation .ws-cursor { fill: var(--marker); stroke: none; }
-  .workstation [data-led] { stroke-width: 1.2; }
-  .workstation text {
-    font-family: var(--font-mono-code), ui-monospace, monospace;
-    font-size: 10.5px;
-    fill: #e3e3e3;
-    white-space: pre;
+  .hero-stage.is-live {
+    opacity: 1;
   }
-  .workstation .ws-prompt,
-  .workstation .ws-out-accent { fill: var(--marker); }
-  .workstation .ws-out { fill: #8f8f8f; }
-  .workstation .ws-sticker-text {
-    font-family: var(--font-geo);
-    font-size: 10px;
-    font-weight: 800;
-    fill: var(--ink);
+  .hero-hint {
+    position: absolute;
+    inset: auto 0 0;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 0.15rem 0.9rem;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+    text-align: center;
   }
-  .workstation .ws-spine {
-    font-family: var(--font-geo);
-    font-size: 6.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    fill: var(--ink);
+  .hero-hint button {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--marker);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.3em;
+  }
+  .hero-hint-touch {
+    display: none;
+  }
+  @media (hover: none) {
+    .hero-hint-touch { display: inline; }
+    .hero-hint-keys { display: none; }
+  }
+
+  /* Lights off: the desk's lamp is the only one left on, and the page goes with it. */
+  .hero {
+    background: var(--paper);
+    transition: background-color 0.7s, color 0.7s;
+  }
+  .hero.is-dark {
+    background: var(--night);
+    color: var(--paper);
+  }
+  .hero.is-dark .hero-kicker { color: var(--marker); }
+  /* It sits on the lamplit floor there. */
+  .hero.is-dark .hero-hint { background: var(--night); color: var(--night-soft); }
+  .hero.is-dark .hero-hint button { color: var(--paper); }
+  .hero.is-dark .hero-social a:hover { color: var(--marker); }
+  .hero.is-dark .hero-cta.is-solid { background: var(--paper); color: var(--ink); }
+  .hero.is-dark .hero-cta.is-solid:hover { background: var(--marker); }
+
+  /* ---------- Inside the monitor (InsideScreen.tsx) ---------- */
+
+  .inside {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 100dvh;
+    z-index: 2;
+    visibility: hidden;
+    overflow: hidden auto;
+    background: var(--night);
+    color: var(--paper);
+  }
+  .inside .title {
+    font-size: clamp(1.7rem, 2.5vw, 2.7rem);
+  }
+  /* The tube's darker rim, as on the 3D glass. */
+  .inside::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.45));
+    pointer-events: none;
+  }
+  .inside-layout {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    align-content: center;
+    gap: 1.75rem;
+    min-height: 100%;
+    padding-block: 5rem 6rem;
+  }
+  .inside-text {
+    margin-top: 1.1rem;
+    max-width: 38ch;
+    color: #c9c9c9;
+  }
+  .inside-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    margin-top: 1.5rem;
+  }
+  .inside-actions :is(a, button),
+  .inside-toggle {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--marker);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.35em;
+  }
+  .inside-actions .inside-visit {
+    padding-inline: 1.25rem;
+    background: var(--marker);
+    color: var(--ink);
+    text-decoration: none;
+    transition: background-color 0.25s;
+  }
+  .inside-actions .inside-visit:hover {
+    background: var(--paper);
+  }
+  .inside-frame {
+    position: relative;
+  }
+  .inside-frame video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    background: #000;
+  }
+  .inside-toggle {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding-inline: 1rem;
+    background: rgb(20 20 20 / 0.82);
+    font-size: 0.9rem;
+  }
+  .inside :focus-visible {
+    outline-color: var(--paper);
+  }
+  @media (max-width: 1023px) {
+    .inside-frame { order: -1; }
+  }
+  @media (min-width: 1024px) {
+    .inside-layout {
+      grid-template-columns: minmax(16rem, 1fr) minmax(0, min(68vw, calc((100dvh - 14.5rem) * 1.6)));
+      align-items: end;
+      column-gap: 3vw;
+      padding-block: 5.5rem 8.5rem;
+    }
+    .inside-actions { flex-direction: column; align-items: flex-start; }
   }
 
   /* ---------- Highlights (pinned statements) ---------- */
@@ -1326,7 +1453,7 @@
  * Only with JS and motion; otherwise the hero renders complete.
  */
 @media (prefers-reduced-motion: no-preference) {
-  html.deck-on #inicio :is([data-line], [data-hero-in], [data-piece], [data-hero-block]) {
+  html.deck-on #inicio :is([data-line], [data-hero-in], .hero-art, [data-hero-block]) {
     visibility: hidden;
   }
 }
