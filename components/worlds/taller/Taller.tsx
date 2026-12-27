@@ -54,10 +54,7 @@ export default function Taller() {
 
   useEffect(() => {
     press.ask(plate, taller.steps[step].line);
-    if (!still) return;
-    press.settle();
-    scene.current.stale = true;
-  }, [press, plate, taller, step, still]);
+  }, [press, plate, taller, step]);
 
   useTravel(section, (screens, visible) => {
     const state = scene.current;
@@ -117,8 +114,9 @@ export default function Taller() {
         tilt.x += away.x * reach;
         tilt.y += away.y * reach;
       }
-      if (stamping) press.advance(seconds);
-      metal.draw(press, tilt);
+      if (stamping && still) press.settle(metal.has);
+      else if (stamping) press.advance(seconds, metal.has);
+      if (!metal.draw(press, tilt)) return;
       state.stale = false;
       setPainted(true);
     };
@@ -126,7 +124,7 @@ export default function Taller() {
     const watcher = new ResizeObserver(place);
     Promise.all(["600", "700"].map((weight) => document.fonts.load(`${weight} 100px ${family}`, "TOM027Ó"))).catch(() => undefined).then(() => {
       if (cancelled) return;
-      metal = Plate.create(el, family, LINES);
+      metal = Plate.create(el, family, LINES, press.marks);
       if (!metal) return setFlat(true);
       watcher.observe(box);
       frame = requestAnimationFrame(draw);

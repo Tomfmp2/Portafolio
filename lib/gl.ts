@@ -58,10 +58,11 @@ export const CHANCE = 256;
 /** A square of random numbers, the same for everyone: what was checked is what is seen. */
 export function chanceTexture(gl: WebGL2RenderingContext) {
   let seed = 20260727;
-  const numbers = Uint8Array.from({ length: CHANCE * CHANCE * 4 }, () => {
+  const numbers = new Uint8Array(CHANCE * CHANCE * 4);
+  for (let i = 0; i < numbers.length; i++) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed >>> 24;
-  });
+    numbers[i] = seed >>> 24;
+  }
   const texture = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, CHANCE, CHANCE, 0, gl.RGBA, gl.UNSIGNED_BYTE, numbers);

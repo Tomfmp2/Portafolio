@@ -8,6 +8,7 @@ import { BLOWS, PLACES, type Press } from "./press";
  * mirrored by the film. Lengths are pixels of the stage; y grows downwards.
  */
 
+/** Something on the stage, by its centre. */
 export interface Box {
   x: number;
   y: number;
@@ -20,47 +21,50 @@ export interface Layout {
   height: number;
   /** Canvas pixels for each pixel of the stage. */
   ratio: number;
-  /** Where each letter goes: its cell is as wide as asked, and keeps its shape. */
+  /** Where each letter goes: its die is as wide as asked, and keeps its shape. */
   places: Box[];
   /** The line of text under them is as large as it fits. */
   line: Box;
-  bolts: { x: number; y: number }[];
+  bolts: Box[];
 }
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 const ROW = 6;
 /** Cell of a letter in the texture: `pitch` is the part that takes up a place, and the rest overlaps the next one. */
-const CELL = { width: 128, height: 232, pitch: 96, capital: 184, widest: 86, smooth: 3 };
-/** Each of the lines that can go under them is a row of another texture. */
-const LINE = { height: 84, capital: 45, spacing: 0.05, smooth: 1 };
-/** A blow on the line is lighter than one on a letter. */
-const STRENGTH = { letter: 1, line: 0.7 };
+const LETTER = { width: 128, height: 232, pitch: 96, capital: 184, widest: 86, smooth: 2 };
+/** Every line that can go under them has a cell of its own below the letters. */
+const LINE = { height: 84, capital: 45, spacing: 0.05, margin: 17, smooth: 1 };
+/** How each one bends the metal, as shares of the height of its cell, and how hard it is hit. */
+const DIE = { letter: { shoulder: 0.016, depth: 0.022, blow: 1 }, line: { shoulder: 0.019, depth: 0.028, blow: 0.7 } };
+/** For the metal, the line is one more letter. */
+const DIES = PLACES + 1;
+/** Points of the sheet that are measured for each pixel: itself, two beside it to know its slope and one towards the lamp. */
+const SAMPLES = 4;
 /** Distance from the edge of the sheet to the raised frame. */
 const FRAME = 13;
 
 const PLATE = `#version 300 es
 precision highp float;
 precision highp int;
-const int PLACES = ${PLACES}, BLOWS = ${BLOWS};
 uniform vec2 u_size;
 uniform float u_ratio;
-uniform vec4 u_place[PLACES];
-/** Letter in the texture, how far it stands out and how much ink it has. */
-uniform vec3 u_die[PLACES];
-uniform vec4 u_lineBox;
-/** Where its row starts and how much of the texture it takes, across and down. */
-uniform vec3 u_lineRow;
-uniform vec2 u_lineDie;
+/** Dies, samples and blows. If the driver knew them it would write out every turn of the loops, and take half a second to compile. */
+uniform ivec3 u_turns;
+/** Centre and size of each die on the stage, its cell in the texture, and how far it stands out, its ink and the width of its shoulder. */
+uniform vec4 u_place[${DIES}];
+uniform vec4 u_cell[${DIES}];
+uniform vec3 u_die[${DIES}];
 uniform vec4 u_bolts;
 uniform vec2 u_tilt;
-uniform vec4 u_blow[BLOWS];
-uniform sampler2D u_letters;
-uniform sampler2D u_text;
+/** Where each blow fell, the seconds since then and its strength. */
+uniform vec4 u_blow[${BLOWS}];
+uniform sampler2D u_dies;
 uniform sampler2D u_chance;
 out vec4 o_colour;
 
 const vec3 FILM = vec3(1.0, 0.560, 0.0), INK = vec3(0.0075), ZINC = vec3(0.60, 0.61, 0.64);
-const float BOLT = 14.0, SLOT = 1.7;
+const vec3 LAMP = vec3(-0.3563, -0.5813, 0.7313);
+const float BOLT = 14.0, SLOT = 1.7, NEXT = 1.1;
 
 float chance(ivec2 cell) { return texelFetch(u_chance, cell & ${CHANCE - 1}, 0).x; }
 float noise(vec2 p) {
@@ -71,53 +75,39 @@ float noise(vec2 p) {
 }
 
 /** The field read with a smooth curve between its samples: with straight lines the light would show each one. */
-float field(sampler2D map, vec2 uv) {
-  vec2 size = vec2(textureSize(map, 0));
+float field(vec2 uv) {
+  vec2 size = vec2(textureSize(u_dies, 0));
   vec2 at = uv * size - 0.5, f = fract(at), i = floor(at) + 0.5, g = 1.0 - f;
   vec2 w0 = g * g * g / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0;
   vec2 near = w0 + w1, far = 1.0 - near;
   vec4 p = vec4(i - 1.0 + w1 / near, i + 1.0 + w3 / far) / size.xyxy;
-  return near.y * (near.x * textureLod(map, p.xy, 0.0).r + far.x * textureLod(map, p.zy, 0.0).r)
-    + far.y * (near.x * textureLod(map, p.xw, 0.0).r + far.x * textureLod(map, p.zw, 0.0).r);
+  return near.y * (near.x * textureLod(u_dies, p.xy, 0.0).r + far.x * textureLod(u_dies, p.zy, 0.0).r)
+    + far.y * (near.x * textureLod(u_dies, p.xw, 0.0).r + far.x * textureLod(u_dies, p.zw, 0.0).r);
 }
 
 /** Raised by a die: flat on top, with soft shoulders, and the sheet around it pulled down a little. */
-float raised(float d, float soft) {
-  return smoothstep(-soft, soft, d) - 0.06 * smoothstep(-soft * 3.6, -soft * 1.4, d) * smoothstep(soft * 0.4, -soft * 1.4, d);
+float raised(float d, float shoulder) {
+  return smoothstep(-shoulder, shoulder, d) - 0.06 * smoothstep(-shoulder * 3.6, -shoulder * 1.4, d) * (1.0 - smoothstep(-shoulder * 1.4, shoulder * 0.4, d));
 }
 
-/** Ink is rolled over the top: it does not reach down the sides. */
-float inked(float d, float soft) { return smoothstep(-0.65, 0.65, d - soft * 0.55); }
-
-/** Height of the sheet and ink on it. */
+/** Height of the sheet and ink on it. The ink is rolled over the top: it does not reach down the sides. */
 vec2 sheet(vec2 p) {
   float height = 0.0, ink = 0.0;
-  for (int i = 0; i < PLACES; i++) {
-    vec4 place = u_place[i];
-    vec2 q = (p - place.xy) / place.zw + 0.5;
-    if (u_die[i].x < 0.0 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) continue;
-    float d = field(u_letters, (vec2(mod(u_die[i].x, ${ROW}.0), floor(u_die[i].x / ${ROW}.0)) + q) / ${ROW}.0) * place.w * ${ROW}.0;
-    float soft = place.w * 0.016;
-    height += raised(d, soft) * u_die[i].y * place.w * 0.022;
-    ink = max(ink, inked(d, soft) * u_die[i].z);
-  }
-  vec2 q = (p - u_lineBox.xy) / u_lineBox.zw + 0.5;
-  if (u_lineDie.x > 0.0 && q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0) {
-    float d = field(u_text, vec2(q.x * u_lineRow.y, u_lineRow.x + q.y * u_lineRow.z)) * u_lineBox.w / u_lineRow.z;
-    float soft = u_lineBox.w * 0.019;
-    height += raised(d, soft) * u_lineDie.x * u_lineBox.w * 0.028;
-    ink = max(ink, inked(d, soft) * u_lineDie.y);
+  for (int i = 0; i < u_turns.x; i++) {
+    vec2 q = (p - u_place[i].xy) / u_place[i].zw + 0.5;
+    if (u_die[i].y == 0.0 || q != clamp(q, 0.0, 1.0)) continue;
+    float d = field(u_cell[i].xy + q * u_cell[i].zw) * u_place[i].w;
+    height += raised(d, u_die[i].z) * u_die[i].x;
+    ink = max(ink, smoothstep(-0.65, 0.65, d - u_die[i].z * 0.55) * u_die[i].y);
   }
   // The frame, near the edge.
-  vec2 half_ = u_size * 0.5 - ${FRAME}.0 - 26.0;
-  vec2 corner = abs(p - u_size * 0.5) - half_;
+  vec2 corner = abs(p - u_size * 0.5) - u_size * 0.5 + ${FRAME}.0 + 26.0;
   float edge = 2.6 - abs(length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - 26.0);
   height += raised(edge, 2.4) * 3.6;
   ink = max(ink, smoothstep(-0.4, 0.8, edge));
   // No sheet of metal is really flat, and it rings when it is hit.
   height += 5.0 * noise(p / 330.0 + 3.0) + 1.1 * noise(p / 96.0 + 40.0);
-  for (int i = 0; i < BLOWS; i++) {
-    if (u_blow[i].w == 0.0) break;
+  for (int i = 0; i < u_turns.z; i++) {
     float reach = distance(p, u_blow[i].xy);
     height += u_blow[i].w * 9.0 * sin(reach * 0.040 - u_blow[i].z * 46.0) * exp(-reach * 0.0055 - u_blow[i].z * 8.5);
   }
@@ -125,199 +115,228 @@ vec2 sheet(vec2 p) {
 }
 
 float panel(vec2 at, vec2 centre, vec2 size, float soft) {
-  vec2 q = smoothstep(size + soft, size - soft, abs(at - centre));
+  vec2 q = 1.0 - smoothstep(size - soft, size + soft, abs(at - centre));
   return q.x * q.y;
 }
 
-/** The studio that is mirrored: a large lamp above, a narrow one on the right and a dark floor. */
-vec3 studio(vec3 ray) {
-  vec2 at = ray.xy / max(ray.z, 0.18);
-  // Where the metal bends within a pixel, that pixel mirrors a wide piece of the studio: without this it would sparkle.
-  float spread = min(length(fwidth(at)), 1.5);
-  return vec3(1.0, 0.985, 0.95) * panel(at, vec2(-0.26, -0.44), vec2(0.62, 0.17), 0.13 + spread) / (1.0 + spread * 2.0)
-    + vec3(0.92, 0.96, 1.0) * panel(at, vec2(1.35, 0.05), vec2(0.17, 0.8), 0.07 + spread) / (1.0 + spread * 2.0) * 0.55
-    + vec3(0.10) * smoothstep(0.9, -1.4, at.y);
+/**
+ * The studio that is mirrored: a large lamp above, a narrow one on the right and a dark floor.
+ * Where the metal bends sharply a wide spread of it fits in one pixel, and it would sparkle.
+ */
+vec3 studio(vec2 at, float spread) {
+  return (vec3(1.0, 0.985, 0.95) * panel(at, vec2(-0.26, -0.44), vec2(0.62, 0.17), 0.13 + spread)
+    + vec3(0.51, 0.53, 0.55) * panel(at, vec2(1.35, 0.05), vec2(0.17, 0.8), 0.07 + spread)) / (1.0 + spread * 2.0)
+    + 0.10 * (1.0 - smoothstep(-1.4, 0.9, at.y));
 }
 
 /** The slotted head of a bolt, and how much of the pixel it covers. */
-vec4 bolt(vec2 away, float turn, vec3 lamp) {
+vec4 bolt(vec2 away, float turn) {
   float reach = length(away) / BOLT;
-  vec2 across = vec2(sin(turn), cos(turn));
-  float side = dot(away, across);
-  float groove = smoothstep(SLOT + 0.7, SLOT - 0.7, abs(side));
+  float side = dot(away, vec2(sin(turn), cos(turn)));
   vec3 n = normalize(vec3(away / BOLT * (0.35 + 1.5 * smoothstep(0.62, 1.0, reach)), 1.0));
-  float lit = 0.30 + 0.75 * max(dot(n, lamp), 0.0);
-  vec3 colour = ZINC * (0.55 * lit + 1.1 * studio(vec3(n.xy * 1.4 + u_tilt, 1.0)).g);
-  colour = mix(colour, ZINC * 0.04, groove);
+  vec3 colour = ZINC * (0.165 + 0.41 * max(dot(n, LAMP), 0.0) + 1.1 * studio(n.xy * 1.4 + u_tilt, 0.1).g);
+  colour = mix(ZINC * 0.04, colour, smoothstep(SLOT - 0.7, SLOT + 0.7, abs(side)));
   // The edge of the groove that looks at the lamp.
-  colour += ZINC * 0.5 * smoothstep(0.9, 0.0, abs(side + sign(across.y) * -(SLOT + 0.9)));
-  return vec4(colour, smoothstep(1.0 + 0.7 / BOLT, 1.0 - 0.7 / BOLT, reach));
+  colour += ZINC * 0.5 * (1.0 - smoothstep(0.0, 0.9, abs(side - SLOT - 0.9)));
+  return vec4(colour, 1.0 - smoothstep(1.0 - 0.7 / BOLT, 1.0 + 0.7 / BOLT, reach));
 }
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, u_size.y * u_ratio - gl_FragCoord.y) / u_ratio;
-  float e = 1.1;
-  vec2 here = sheet(p);
-  vec2 slope = (vec2(sheet(p + vec2(e, 0.0)).x, sheet(p + vec2(0.0, e)).x) - here.x) / e;
-  float film = 1.0 - here.y;
-  vec3 albedo = mix(INK, FILM, film);
+  vec4 heights = vec4(0.0);
+  float ink = 0.0;
+  for (int k = 0; k < u_turns.y; k++) {
+    vec2 at = k == 0 ? p : k == 1 ? p + vec2(NEXT, 0.0) : k == 2 ? p + vec2(0.0, NEXT) : p + LAMP.xy * 11.0;
+    vec2 found = sheet(at);
+    heights += found.x * vec4(equal(ivec4(k), ivec4(0, 1, 2, 3)));
+    if (k == 0) ink = found.y;
+  }
+  float film = 1.0 - ink;
   // The tiny glass beads that make the film shine at night.
-  float bead = chance(ivec2(p * 1.7));
-  albedo *= 1.0 + film * (bead - 0.5) * 0.07;
-  vec3 lamp = normalize(vec3(-0.38, -0.62, 0.78));
+  float bead = (chance(ivec2(p * 1.7)) - 0.5) * film;
+  vec3 albedo = mix(INK, FILM, film) * (1.0 + bead * 0.07);
 
-  vec3 n = normalize(vec3(-slope, 1.0));
+  vec3 n = normalize(vec3((heights.x - heights.yz) / NEXT, 1.0));
   vec3 eye = normalize(vec3((u_size * 0.5 - p) / u_size.y * 0.62, 1.0));
   vec3 ray = reflect(-eye, n);
-  ray.xy += u_tilt;
-  float facing = max(dot(n, lamp), 0.0);
+  vec2 mirrored = (ray.xy + u_tilt) / max(ray.z, 0.18);
   // What stands out casts a short shadow on the sheet.
-  float shadow = smoothstep(0.0, 7.0, sheet(p + lamp.xy * 11.0).x - here.x);
+  float shadow = smoothstep(0.0, 7.0, heights.w - heights.x);
   // The lamp is close: its light falls off across the sheet.
   float near = 1.16 - 0.34 * length((p / u_size - vec2(0.3, 0.12)) * vec2(0.8, 1.0));
-  vec3 colour = albedo * (0.42 + 0.86 * facing * (1.0 - 0.55 * shadow)) * near;
+  vec3 colour = albedo * (0.42 + 0.86 * max(dot(n, LAMP), 0.0) * (1.0 - 0.55 * shadow)) * near;
   float mirror = 0.045 + 0.955 * pow(1.0 - max(dot(n, eye), 0.0), 5.0);
-  colour += studio(ray) * mirror * 6.4 * (1.0 + film * (bead - 0.5) * 0.5);
+  colour += studio(mirrored, min(length(fwidth(mirrored)), 1.5)) * mirror * 6.4 * (1.0 + bead * 0.5);
 
-  for (int i = 0; i < 2; i++) {
-    vec2 away = p - (i == 0 ? u_bolts.xy : u_bolts.zw);
-    if (length(away) > BOLT * 2.4) continue;
-    colour *= 1.0 - 0.6 * smoothstep(BOLT * 1.55, BOLT * 0.8, length(away + lamp.xy * 7.0));
-    vec4 head = bolt(away, i == 0 ? 0.6 : -0.95, lamp);
-    colour = mix(colour, head.rgb, head.a);
-  }
+  // The nearest bolt, over its shadow.
+  bool first = distance(p, u_bolts.xy) < distance(p, u_bolts.zw);
+  vec2 away = p - (first ? u_bolts.xy : u_bolts.zw);
+  colour *= 0.4 + 0.6 * smoothstep(BOLT * 0.8, BOLT * 1.55, length(away + LAMP.xy * 7.0));
+  vec4 head = bolt(away, first ? 0.6 : -0.95);
+  colour = mix(colour, head.rgb, head.a);
 
   colour = colour / (1.0 + max(max(colour.r, colour.g), colour.b) * 0.10);
   float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   o_colour = vec4(pow(colour, vec3(1.0 / 2.2)) + (dither - 0.5) / 220.0, 1.0);
 }`;
 
+/** Where a die is in the texture. */
+interface Cell {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export class Plate {
   private readonly gl: WebGL2RenderingContext;
   private readonly shader: Shader;
-  private readonly calls = new AbortController();
-  private readonly textures: { letters: WebGLTexture | null; lines: WebGLTexture | null; chance: WebGLTexture };
-  private readonly lines: { text: string; width: number }[];
-  private linesWidth = 1;
+  private readonly family: string;
+  private readonly cells = new Map<string, Cell>();
+  private readonly size: { width: number; height: number };
+  private readonly dies: WebGLTexture;
+  private readonly chance: WebGLTexture;
+  /** Marks whose die is ready. */
+  private readonly cut = new Set<string>();
+  private disposed = false;
   private layout: Layout | null = null;
 
-  /** `lines` are the ones that will be stamped under the letters. */
-  static create(canvas: HTMLCanvasElement, family: string, lines: string[]) {
+  /** `lines` are all the ones that can go under the letters, and `first`, the marks that will be stamped before any other. */
+  static create(canvas: HTMLCanvasElement, family: string, lines: string[], first: string[]) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
-    return gl && new Plate(gl, family, lines);
+    return gl && new Plate(gl, family, lines, first);
   }
 
-  private constructor(gl: WebGL2RenderingContext, family: string, lines: string[]) {
+  private constructor(gl: WebGL2RenderingContext, family: string, lines: string[], first: string[]) {
     this.gl = gl;
+    this.family = family;
     this.shader = new Shader(gl, WHOLE_CANVAS, PLATE);
     gl.bindVertexArray(gl.createVertexArray());
-    this.textures = { letters: null, lines: null, chance: chanceTexture(gl) };
-    this.cutLetters(family);
-    this.lines = lines.map((text) => ({ text, width: 0 }));
-    this.cutLines(family);
-  }
 
-  private cutLetters(family: string) {
-    const sheet = document.createElement("canvas");
-    sheet.width = CELL.width * ROW;
-    sheet.height = CELL.height * Math.ceil(ALPHABET.length / ROW);
-    const pen = sheet.getContext("2d", { willReadFrequently: true })!;
-    pen.font = `700 200px ${family}`;
-    const capital = pen.measureText("H").actualBoundingBoxAscent;
-    const tall = CELL.capital / capital;
     Array.from(ALPHABET).forEach((letter, i) => {
-      const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = pen.measureText(letter);
-      const wide = Math.min(tall * 0.8, CELL.widest / (left + right));
-      pen.setTransform(wide, 0, 0, tall, ((i % ROW) + 0.5) * CELL.width, Math.floor(i / ROW) * CELL.height + (CELL.height + CELL.capital) / 2);
-      pen.fillText(letter, (left - right) / 2, 0);
+      this.cells.set(letter, { left: (i % ROW) * LETTER.width, top: Math.floor(i / ROW) * LETTER.height, width: LETTER.width, height: LETTER.height });
     });
-    measureField({ ...coverageOf(pen), smooth: CELL.smooth }, this.calls.signal, (field) => {
-      this.textures.letters = this.field(sheet, field);
+    const under = Math.ceil(ALPHABET.length / ROW) * LETTER.height;
+    const pen = document.createElement("canvas").getContext("2d")!;
+    const scale = this.lineStyle(pen);
+    lines.forEach((line, i) => {
+      const width = Math.ceil(pen.measureText(line).width * scale) + LINE.margin * 2;
+      this.cells.set(line, { left: 0, top: under + i * LINE.height, width, height: LINE.height });
     });
+    this.size = { width: LETTER.width * ROW, height: under + lines.length * LINE.height };
+
+    this.chance = chanceTexture(gl);
+    this.dies = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.dies);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, this.size.width, this.size.height);
+    for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+    void this.cutDies([...new Set([...first, ...this.cells.keys()])]);
   }
 
   get ready() {
-    return this.shader.ready && !!this.textures.letters && !!this.textures.lines;
+    return this.shader.ready;
   }
 
-  private cutLines(family: string) {
+  /** Whether a mark can be stamped already. */
+  readonly has = (mark: string) => this.cut.has(mark);
+
+  /** One at a time, so that neither the page nor the first letters wait for the whole alphabet. */
+  private async cutDies(marks: string[]) {
+    const { gl } = this;
+    for (const mark of marks) {
+      const { left, top, width, height } = this.cells.get(mark)!;
+      const field = await measureField(this.drawingOf(mark));
+      if (this.disposed) return;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.dies);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, width, height, gl.RED, gl.FLOAT, field);
+      this.cut.add(mark);
+    }
+  }
+
+  private drawingOf(mark: string) {
+    const { width, height } = this.cells.get(mark)!;
     const sheet = document.createElement("canvas");
+    Object.assign(sheet, { width, height });
     const pen = sheet.getContext("2d", { willReadFrequently: true })!;
-    const style = () => {
-      pen.font = `700 100px ${family}`;
-      pen.letterSpacing = `${LINE.spacing * 100}px`;
-    };
-    style();
-    const scale = LINE.capital / pen.measureText("H").actualBoundingBoxAscent;
-    this.lines.forEach((line) => {
-      line.width = Math.ceil(pen.measureText(line.text).width * scale + LINE.height * 0.4);
-    });
-    sheet.width = this.linesWidth = Math.max(...this.lines.map(({ width }) => width));
-    sheet.height = LINE.height * this.lines.length;
-    // A canvas forgets everything when its size changes.
-    style();
-    this.lines.forEach(({ text }, row) => {
-      pen.setTransform(scale, 0, 0, scale, LINE.height * 0.2, row * LINE.height + (LINE.height + LINE.capital) / 2 + 4);
-      pen.fillText(text, 0, 0);
-    });
-    measureField({ ...coverageOf(pen), smooth: LINE.smooth }, this.calls.signal, (field) => {
-      this.textures.lines = this.field(sheet, field);
-    });
+    if (mark.length > 1) {
+      const scale = this.lineStyle(pen);
+      // A little low: some capitals have an accent.
+      pen.setTransform(scale, 0, 0, scale, LINE.margin, (height + LINE.capital) / 2 + 4);
+      pen.fillText(mark, 0, 0);
+      return { ...coverageOf(pen), smooth: LINE.smooth };
+    }
+    pen.font = `700 200px ${this.family}`;
+    const capital = pen.measureText("H").actualBoundingBoxAscent;
+    const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right, actualBoundingBoxDescent: tail } = pen.measureText(mark);
+    // The letters of a plate are narrow. The widest ones, and the tail of the Q, are squeezed into the same die.
+    const below = tail > capital * 0.05 ? tail : 0;
+    const tall = LETTER.capital / (capital + below);
+    const narrow = Math.min((LETTER.capital / capital) * 0.8, LETTER.widest / (left + right));
+    pen.setTransform(narrow, 0, 0, tall, width / 2, (height + LETTER.capital) / 2 - below * tall);
+    pen.fillText(mark, (left - right) / 2, 0);
+    return { ...coverageOf(pen), smooth: LETTER.smooth };
+  }
+
+  /** Gets a pen ready to write a line, and says how much it has to be scaled. */
+  private lineStyle(pen: CanvasRenderingContext2D) {
+    pen.font = `700 100px ${this.family}`;
+    pen.letterSpacing = `${LINE.spacing * 100}px`;
+    return LINE.capital / pen.measureText("H").actualBoundingBoxAscent;
   }
 
   arrange(layout: Layout) {
     this.layout = layout;
   }
 
+  /** Says whether it could: until it is known where everything goes, there is nothing to draw. */
   draw({ dies, blows }: Press, tilt: { x: number; y: number }) {
-    const { gl, shader, layout, textures } = this;
-    if (!layout) return;
+    const { gl, shader, layout, size } = this;
+    if (!layout) return false;
     const width = Math.round(layout.width * layout.ratio);
     const height = Math.round(layout.height * layout.ratio);
     if (gl.canvas.width !== width || gl.canvas.height !== height) Object.assign(gl.canvas, { width, height });
     gl.viewport(0, 0, width, height);
     shader.use();
-    [textures.letters, textures.lines, textures.chance].forEach((texture, unit) => {
+    [this.dies, this.chance].forEach((texture, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture);
     });
-    gl.uniform1i(shader.at("u_letters"), 0);
-    gl.uniform1i(shader.at("u_text"), 1);
-    gl.uniform1i(shader.at("u_chance"), 2);
+
+    const boxes = [...layout.places, layout.line];
+    const stamped = dies.map(({ mark, height, ink }, place) => {
+      const cell = mark && this.cells.get(mark);
+      if (!cell) return { place: [0, 0, 1, 1], cell: [0, 0, 0, 0], die: [0, 0, 1] };
+      const box = boxes[place];
+      const letter = place < PLACES;
+      const scale = letter ? box.width / LETTER.pitch : Math.min(box.width / cell.width, box.height / cell.height);
+      const tall = cell.height * scale;
+      const { shoulder, depth } = letter ? DIE.letter : DIE.line;
+      return {
+        place: [box.x, box.y, cell.width * scale, tall],
+        cell: [cell.left / size.width, cell.top / size.height, cell.width / size.width, cell.height / size.height],
+        die: [height * tall * depth, ink, tall * shoulder],
+      };
+    });
+    gl.uniform4fv(shader.at("u_place"), stamped.flatMap(({ place }) => place));
+    gl.uniform4fv(shader.at("u_cell"), stamped.flatMap(({ cell }) => cell));
+    gl.uniform3fv(shader.at("u_die"), stamped.flatMap(({ die }) => die));
+    if (blows.length) {
+      gl.uniform4fv(shader.at("u_blow"), blows.flatMap(({ place, age }) => [boxes[place].x, boxes[place].y, age, (place < PLACES ? DIE.letter : DIE.line).blow]));
+    }
+    gl.uniform3i(shader.at("u_turns"), DIES, SAMPLES, blows.length);
+    gl.uniform1i(shader.at("u_dies"), 0);
+    gl.uniform1i(shader.at("u_chance"), 1);
     gl.uniform2f(shader.at("u_size"), layout.width, layout.height);
     gl.uniform1f(shader.at("u_ratio"), layout.ratio);
-    gl.uniform4fv(shader.at("u_place"), layout.places.flatMap(({ x, y, width }) => [x, y, (width * CELL.width) / CELL.pitch, (width * CELL.height) / CELL.pitch]));
-    gl.uniform3fv(shader.at("u_die"), dies.slice(0, PLACES).flatMap(({ mark, height, ink }) => [mark ? ALPHABET.indexOf(mark) : -1, height, ink]));
-    // The text keeps its shape: it is as large as it fits in its box.
-    const line = dies[PLACES];
-    const row = Math.max(0, this.lines.findIndex(({ text }) => text === line.mark));
-    const long = this.lines[row].width;
-    const fit = Math.min(layout.line.width / long, layout.line.height / LINE.height);
-    gl.uniform4f(shader.at("u_lineBox"), layout.line.x, layout.line.y, long * fit, LINE.height * fit);
-    gl.uniform3f(shader.at("u_lineRow"), row / this.lines.length, long / this.linesWidth, 1 / this.lines.length);
-    gl.uniform2f(shader.at("u_lineDie"), line.mark ? line.height : 0, line.ink);
     gl.uniform4fv(shader.at("u_bolts"), layout.bolts.flatMap(({ x, y }) => [x, y]));
     gl.uniform2f(shader.at("u_tilt"), tilt.x, tilt.y);
-    gl.uniform4fv(shader.at("u_blow"), Array.from({ length: BLOWS }, (_, i) => blows[i]).flatMap((blow) => {
-      if (!blow) return [0, 0, 0, 0];
-      const { x, y } = layout.places[blow.place] ?? layout.line;
-      return [x, y, blow.age, layout.places[blow.place] ? STRENGTH.letter : STRENGTH.line];
-    }));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
   }
 
+  /** What is still being cut is thrown away. */
   dispose() {
-    this.calls.abort();
-  }
-
-  private field({ width, height }: HTMLCanvasElement, field: Float32Array) {
-    const { gl } = this;
-    const texture = gl.createTexture()!;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, width, height, 0, gl.RED, gl.FLOAT, field);
-    for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
-    return texture;
+    this.disposed = true;
   }
 }

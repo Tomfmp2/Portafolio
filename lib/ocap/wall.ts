@@ -268,7 +268,9 @@ export class Wall {
   private relief: WebGLTexture | null = null;
   private slope: WebGLTexture | null = null;
   private size = { width: 0, height: 0 };
-  private measuring: AbortController | null = null;
+  /** Grows each time a wall is asked for: only the last one is cast. */
+  private order = 0;
+  private measuring = false;
   private strip = 0;
 
   /** Null when the browser cannot draw into textures with decimals, which the relief needs. */
@@ -299,18 +301,18 @@ export class Wall {
     sheet.height = Math.round(height * FIELD_SCALE);
     const pen = sheet.getContext("2d", { willReadFrequently: true })!;
     draw(pen, sheet.width, sheet.height);
-    this.dispose();
-    this.measuring = new AbortController();
-    measureField(coverageOf(pen), this.measuring.signal, (field) => {
-      this.measuring = null;
+    const order = ++this.order;
+    this.measuring = true;
+    void measureField(coverageOf(pen)).then((field) => {
+      if (order !== this.order) return;
+      this.measuring = false;
       this.prepare({ width, height }, sheet, field);
     });
   }
 
-  /** Stops the work that goes on away from the page. */
+  /** What is still being measured will not be cast. */
   dispose() {
-    this.measuring?.abort();
-    this.measuring = null;
+    this.order++;
   }
 
   private prepare(size: { width: number; height: number }, sheet: HTMLCanvasElement, field: Float32Array) {
