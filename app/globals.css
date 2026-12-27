@@ -27,13 +27,15 @@ html {
  * The page is scrolled with the rail (components/shell/Rail.tsx), which is part of
  * the design. Boxes that scroll on their own keep a thin bar in their own ink.
  */
+@media not (pointer: coarse) {
+  html {
+    scrollbar-width: none;
+  }
+}
+
 @media (min-width: 821px) and (not (pointer: coarse)) {
   :root {
     --margen: clamp(3.4rem, 4vw, 4.2rem);
-  }
-
-  html {
-    scrollbar-width: none;
   }
 }
 
