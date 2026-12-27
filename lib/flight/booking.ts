@@ -1,55 +1,65 @@
-import { randomInt } from "node:crypto";
-import { FLIGHT, milesFor } from "./cabin";
-import type { Trace } from "./trace";
+import { SEATS, flightDay, soldOn } from "./cabin";
 
 export type Outcome =
-  | { kind: "booked"; pass: { flight: string; from: string; to: string; seat: string; locator: string; miles: number }; margin?: number }
+  | { kind: "booked"; margin?: number }
   | { kind: "sold" }
   | { kind: "beaten"; margin: number };
 
-type Buyer = "visitor" | "rival";
-
-/** Without 0, O, 1 or I, which are easily mistaken on paper. */
-const LOCATOR = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** How long the server remembers what a visitor did. */
+const MEMORY_MS = 10 * 60_000;
 /** Both buyers of a race knock at some point of this window. */
 const RACE_MS = 40;
 
-class Inventory {
-  private readonly owners: Map<string, Buyer | "sold">;
+class Flight {
+  lastSeen = Date.now();
+  readonly day: string;
+  private readonly sold: Set<string>;
 
-  constructor(sold: string[]) {
-    this.owners = new Map(sold.map((seat) => [seat, "sold"]));
+  constructor(day: string) {
+    this.day = day;
+    this.sold = new Set(soldOn(day));
   }
 
-  has(seat: string) {
-    return this.owners.has(seat);
+  get free() {
+    return SEATS.filter((seat) => !this.sold.has(seat));
   }
 
   /** Looks and writes in the same turn, with no await in between: two buyers can never both see the seat free. */
-  claim(seat: string, buyer: Buyer) {
-    if (this.owners.has(seat)) return false;
-    this.owners.set(seat, buyer);
+  claim(seat: string) {
+    if (this.sold.has(seat)) return false;
+    this.sold.add(seat);
     return true;
   }
 }
 
-export async function book(seat: string, { rival, sold, trace }: { rival: boolean; sold: string[]; trace: Trace }): Promise<Outcome> {
-  const inventory = new Inventory(sold);
-  const taken = inventory.has(seat);
-  trace.mark("cabin");
-  if (taken) return { kind: "sold" };
+/**
+ * Every visitor gets a flight of their own, so nobody finds it already full. It lives in the
+ * memory of this instance; with several of them, or with money, claiming a seat would be an
+ * insert against a unique index in the database.
+ */
+const flights = new Map<string, Flight>();
 
-  const knock = async (buyer: Buyer) => {
-    if (rival) await new Promise((resolve) => setTimeout(resolve, Math.random() * RACE_MS));
-    return { won: inventory.claim(seat, buyer), at: performance.now() };
+export function flightOf(visitor: string) {
+  const now = Date.now();
+  for (const [other, { lastSeen }] of flights) if (now - lastSeen > MEMORY_MS) flights.delete(other);
+  const day = flightDay();
+  const known = flights.get(visitor);
+  const flight = known?.day === day ? known : new Flight(day);
+  flight.lastSeen = now;
+  flights.set(visitor, flight);
+  return flight;
+}
+
+/** Sells a seat. With a `rival`, somebody else asks for the same one at almost the same time. */
+export async function book(flight: Flight, seat: string, rival: boolean): Promise<Outcome> {
+  if (!rival) return flight.claim(seat) ? { kind: "booked" } : { kind: "sold" };
+  if (!flight.free.includes(seat)) return { kind: "sold" };
+
+  const knock = async () => {
+    await new Promise((resolve) => setTimeout(resolve, Math.random() * RACE_MS));
+    return { won: flight.claim(seat), at: performance.now() };
   };
-  const [visitor, other] = await Promise.all([knock("visitor"), rival ? knock("rival") : undefined]);
-  const margin = other && Math.abs(visitor.at - other.at);
-  trace.mark("claim");
-  if (!visitor.won) return { kind: "beaten", margin: margin ?? 0 };
-
-  const locator = Array.from({ length: 6 }, () => LOCATOR[randomInt(LOCATOR.length)]).join("");
-  const { number: flight, from, to } = FLIGHT;
-  trace.mark("pass");
-  return { kind: "booked", pass: { flight, from, to, seat, locator, miles: milesFor(seat) }, margin };
+  const [visitor, other] = await Promise.all([knock(), knock()]);
+  const margin = Math.abs(visitor.at - other.at);
+  return visitor.won ? { kind: "booked", margin } : { kind: "beaten", margin };
 }

@@ -1,51 +1,38 @@
-import { readTrace, type Timing } from "./trace";
-
-export interface Pass {
-  flight: string;
-  from: string;
-  to: string;
-  seat: string;
-  locator: string;
-  miles: number;
-}
+import { serverTime } from "./trace";
 
 export interface Answer {
+  /** HTTP status, or 0 when nobody answered. */
   status: number;
-  steps: Timing[];
-  /** Milliseconds inside the server and there and back, as the page measured it. */
-  server: number;
+  /** Milliseconds there and back, as the page measured them, and inside the server, as it says. */
   trip: number;
-  reason?: "sold" | "race";
-  margin?: number;
+  server: number;
   /** Seconds that the server asks to wait. */
   retry: number;
-  pass?: Pass;
+  free?: string[];
+  reason?: "sold" | "race";
+  margin?: number;
 }
 
-export async function askForSeat(seat: string, rival = false): Promise<Answer> {
+async function ask(path: string, init?: RequestInit): Promise<Answer> {
   const sent = performance.now();
-  const response = await fetch("/api/flight/bookings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ seat, rival }),
-  });
-  const body = await response.json();
-  const trip = performance.now() - sent;
-  const steps = readTrace(response.headers.get("server-timing"));
-  return {
-    status: response.status,
-    steps,
-    server: steps.reduce((sum, { ms }) => sum + ms, 0),
-    trip,
-    reason: body.reason,
-    margin: body.margin,
-    retry: Number(response.headers.get("retry-after") ?? 0),
-    pass: response.status === 201 ? body : undefined,
-  };
+  try {
+    const response = await fetch(path, { ...init, signal: AbortSignal.timeout(10_000) });
+    const { free, reason, margin } = await response.json();
+    return {
+      status: response.status,
+      trip: performance.now() - sent,
+      server: serverTime(response.headers.get("server-timing")),
+      retry: Number(response.headers.get("retry-after") ?? 0),
+      free,
+      reason,
+      margin,
+    };
+  } catch {
+    return { status: 0, trip: performance.now() - sent, server: 0, retry: 0 };
+  }
 }
 
-export async function readCabin(signal: AbortSignal): Promise<Record<string, number>> {
-  const response = await fetch("/api/flight/cabin", { signal });
-  if (!response.ok) throw new Error(`cabin: ${response.status}`);
-  return (await response.json()).sold;
-}
+export const readCabin = () => ask("/api/flight/cabin");
+
+export const buySeat = (seat: string, rival = false) =>
+  ask("/api/flight/bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seat, rival }) });
