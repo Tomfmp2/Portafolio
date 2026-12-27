@@ -1,460 +1,206 @@
 .mundo {
-  --largo: 175svh;
-  --crema: #f7efe2;
-  --oro: #ffd98f;
+  --largo: 285svh;
 }
 
 .escena {
-  color: var(--crema);
-}
-
-/* Behind the curtain: a dark stage with a pool of light on the boards. */
-.fondo {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(60% 9% at 50% 91%, rgb(255 176 92 / 0.5), transparent),
-    repeating-linear-gradient(92deg, rgb(0 0 0 / 0.35) 0 2px, transparent 2px 7vw) 0 100% / 100% 17% no-repeat,
-    linear-gradient(#5a1512, #1c0406) 0 100% / 100% 17% no-repeat,
-    radial-gradient(90% 90% at 50% 34%, #8e1022, #3a0611 62%, #1b0207);
-}
-
-.telon {
-  position: absolute;
-  top: -2svh;
-  z-index: 2;
-  width: 52vw;
-  height: 101svh;
-  background:
-    linear-gradient(rgb(30 0 6 / 0.62), transparent 34%, transparent 70%, rgb(30 0 6 / 0.35)) 0 0 / 100% 95.5% no-repeat,
-    url("/feria/telon.webp") 0 0 / 100% 100%;
-  transform: scaleX(0.24);
-}
-
-.izquierda {
-  left: 0;
-  transform-origin: 0 0;
-}
-
-.derecha {
-  right: 0;
-  transform-origin: 100% 0;
-}
-
-.bambalina {
-  position: absolute;
-  inset: -1px 0 auto;
-  z-index: 3;
-  height: calc(var(--ancho) * 0.6);
-  --ancho: clamp(9.5rem, 25vw, 26rem);
-  background: url("/feria/bambalina.webp") 50% 0 / var(--ancho) auto repeat-x;
-  filter: drop-shadow(0 1.2rem 1.4rem rgb(20 0 4 / 0.55));
-}
-
-.letrero {
-  --ancho: min(80vw, 128svh);
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 4;
-  width: var(--ancho);
-  height: calc(var(--ancho) * 0.4);
-  margin: calc(var(--ancho) * -0.2) calc(var(--ancho) * -0.5);
-  font-family: var(--font-vibes), cursive;
-  transform: translateY(-31svh) scale(0.5);
-}
-
-.letrero canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-/* Cables that hold it from the rig. */
-.letrero::before {
-  content: "";
-  position: absolute;
-  inset: auto 26% 74%;
-  height: 100svh;
-  border: solid #1d0306;
-  border-width: 0 3px;
-}
-
-/* The warm light the bulbs throw on the velvet. */
-.letrero::after {
-  content: "";
-  position: absolute;
-  inset: -45% -20%;
-  z-index: -1;
-  background: radial-gradient(closest-side, rgb(255 150 60 / 0.5), rgb(255 110 40 / 0.16) 55%, transparent);
-  opacity: 0;
-  transition: opacity 0.7s;
-  pointer-events: none;
-}
-
-.letrero[data-luz="true"]::after {
-  opacity: 1;
-}
-
-.cuerda {
-  position: absolute;
-  top: 78%;
-  right: 9%;
-  width: 2.75rem;
-  height: 7.4rem;
-  padding: 0;
-  border: 0;
-  background:
-    radial-gradient(closest-side, #ffe2a6 12%, #d6912f 62%, #7a4310 92%, #0000) 50% 100% / 1.4rem 1.4rem no-repeat,
-    linear-gradient(#d6a756, #d6a756) 50% 0 / 2px 6.3rem no-repeat;
-  transition: transform 0.45s cubic-bezier(0.3, 2.2, 0.5, 1);
-}
-
-.cuerda:hover {
-  transform: translateY(0.3rem);
-}
-
-.cuerda:active {
-  transform: translateY(1.5rem);
-  transition-duration: 0.08s;
-}
-
-.cuerda span {
-  position: absolute;
-  right: calc(100% - 0.4rem);
-  bottom: -0.1rem;
-  color: var(--oro);
-  font: italic 600 1.35rem / 1.2 var(--font-cormorant), serif;
-  white-space: nowrap;
-}
-
-.pantalla {
-  --ancho: min(48vw, 84svh);
-  position: absolute;
-  left: 50%;
-  bottom: 13svh;
-  width: var(--ancho);
-  margin: 0 0 0 calc(var(--ancho) * -0.5);
-  padding: 1.35rem;
-  border-radius: 0.6rem;
-  background: linear-gradient(#a3182a, #6b0a19);
-  box-shadow: 0 0 0 3px #d6a756, 0 2.5rem 4rem rgb(10 0 2 / 0.6);
-}
-
-.pantalla video {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1280 / 800;
-  background: #2a0208;
-  object-fit: cover;
-}
-
-.pantalla > svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-
-/* A dash of length zero with round caps is a bulb; pathLength counts them for any size of screen. */
-.pantalla rect {
-  x: 0.68rem;
-  y: 0.68rem;
-  width: calc(100% - 1.36rem);
-  height: calc(100% - 1.36rem);
-  fill: none;
-  stroke: #fff1cc;
-  stroke-width: 0.52rem;
-  stroke-linecap: round;
-  stroke-dasharray: 0 3;
-  stroke-dashoffset: calc(var(--turno) * 1);
-  filter: drop-shadow(0 0 0.3rem #ff9b38);
-  animation: corre 1.05s steps(1) calc(var(--turno) * -0.35s) infinite;
-}
-
-@keyframes corre {
-  0%, 100% { stroke: #fff1cc; }
-  34% { stroke: #a4562a; }
-}
-
-.pantalla button {
-  position: absolute;
-  right: 1.9rem;
-  bottom: 1.9rem;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border: 0;
-  border-radius: 50%;
-  background: rgb(28 2 8 / 0.78);
-  color: var(--oro);
-}
-
-.pantalla button svg {
-  width: 1.2rem;
-  fill: currentColor;
+  container-type: size;
 }
 
 .cartel {
   position: absolute;
-  left: max(var(--margen), 3vw);
-  bottom: 9svh;
-  z-index: 5;
-  container-type: inline-size;
-  width: clamp(14.5rem, 21vw, 22rem);
-  padding: 1.5rem 1.3rem 1.35rem;
-  background: var(--crema);
-  color: #2a0d0f;
-  text-align: center;
-  box-shadow: 0 1.6rem 2.6rem rgb(20 0 4 / 0.5);
-  rotate: -2.2deg;
-}
-
-.cartel p {
-  margin: 0;
-  font: italic 600 1.2rem / 1.12 var(--font-cormorant), serif;
-  text-wrap: balance;
-}
-
-.cartel .grande {
-  color: #b3121f;
-  font: 700 calc(100cqi / var(--ems)) / 1.16 var(--font-antonio), sans-serif;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.cartel .presenta {
-  font: 400 2rem / 1 var(--font-vibes), cursive;
-}
-
-.cartel p + .grande {
-  margin-top: 0.7rem;
-}
-
-.cartel .presenta + .grande {
-  margin-top: 0.1rem;
-}
-
-.cartel .fecha {
-  margin-top: 0.8rem;
-  padding-top: 0.6rem;
-  border-top: 2px solid;
-  font: 500 1rem / 1.2 var(--font-antonio), sans-serif;
-}
-
-.cartel a {
-  display: block;
-  margin-top: 0.8rem;
-  padding: 0.75rem;
-  background: #2a0d0f;
-  color: var(--oro);
-  font: 600 1.2rem / 1.2 var(--font-antonio), sans-serif;
-  text-decoration: none;
-  transition: background 0.2s, color 0.2s;
-}
-
-.cartel a:hover {
-  background: #b3121f;
-  color: #fff;
-}
-
-.boletas {
-  position: absolute;
-  right: calc(var(--margen) + 1vw);
-  bottom: 9svh;
-  z-index: 5;
+  inset: 0;
+  overflow: clip;
+  background: #ffb9cb;
+  color: #b00d20;
 }
 
 /*
- * The show, tied to the scroll: the curtain closes over the cover, the valance
- * and the sign come down, and then it opens on the site itself.
+ * The same lettering, in the same place and at the same size as in the site,
+ * which fills the stage like a photograph: measures are pixels of the site and
+ * --p is what each of them takes here.
  */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .fondo,
-    .pantalla {
-      animation: aparece linear both;
-      animation-timeline: --mundo;
-      animation-range: contain 54svh contain 55svh;
-    }
-
-    .telon {
-      animation: cierra ease-out both, recoge ease-in-out forwards;
-      animation-timeline: --mundo;
-      animation-range: contain 0svh contain 52svh, contain 98svh contain 150svh;
-    }
-
-    .bambalina {
-      animation: baja ease-out both;
-      animation-timeline: --mundo;
-      animation-range: contain 30svh contain 62svh;
-    }
-
-    .letrero {
-      animation: desciende cubic-bezier(0.2, 0.9, 0.4, 1) both, sube ease-in-out forwards;
-      animation-timeline: --mundo;
-      animation-range: contain 44svh contain 74svh, contain 98svh contain 150svh;
-    }
-
-    /* Once the sign is up on the rig its cord is out of reach. */
-    .cuerda {
-      animation: esconde linear both;
-      animation-timeline: --mundo;
-      animation-range: contain 100svh contain 118svh;
-    }
-
-    .cartel {
-      animation: cuelga ease-out both;
-      animation-timeline: --mundo;
-      animation-range: contain 124svh contain 158svh;
-    }
-
-    .boletas {
-      animation: asoma ease-out both;
-      animation-timeline: --mundo;
-      animation-range: contain 132svh contain 166svh;
-    }
-  }
+.titulo {
+  --p: max(100cqw / 1270, 100cqh / 794);
+  position: absolute;
+  top: calc(50cqh - 397 * var(--p));
+  left: calc(50cqw - 635 * var(--p));
+  margin: 0;
+  font-family: var(--font-vibes), cursive;
+  font-size: calc(209.55 * var(--p));
+  font-weight: 400;
+  font-kerning: none;
+  line-height: 0.8;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
-@keyframes aparece {
-  from { visibility: hidden; }
-  to { visibility: visible; }
+.feria,
+.magica,
+.titulo svg {
+  position: absolute;
+  top: calc(198.86 * var(--p));
 }
 
-@keyframes esconde {
-  from { opacity: 1; visibility: visible; }
-  99% { visibility: visible; }
-  to { opacity: 0; visibility: hidden; }
+.feria {
+  left: calc(64.03 * var(--p));
 }
 
-@keyframes cierra {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+.magica {
+  left: calc(600.92 * var(--p));
 }
 
-@keyframes recoge {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0.24); }
+.titulo svg {
+  top: calc(220 * var(--p));
+  left: calc(529.69 * var(--p));
+  width: calc(46.09 * var(--p));
+  fill: currentColor;
 }
 
-@keyframes baja {
-  from { transform: translateY(-120%); }
-  to { transform: none; }
+.frase {
+  position: absolute;
+  bottom: 5.5svh;
+  left: var(--margen);
+  max-width: 15.5em;
+  margin: 0;
+  font-size: clamp(1.1rem, 1.5vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
 }
 
-@keyframes desciende {
-  from { transform: translateY(-110svh) rotate(-3deg); }
-  70% { transform: translateY(1.5svh) rotate(0.8deg); }
-  to { transform: none; }
+.cartel canvas,
+.cartel video,
+.plana,
+.plana img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
-@keyframes sube {
-  from { transform: none; }
-  to { transform: translateY(-31svh) scale(0.5); }
+.cartel canvas {
+  pointer-events: none;
 }
 
-@keyframes cuelga {
-  from { transform: translateY(110svh) rotate(-14deg); }
-  to { transform: none; }
+.cartel video,
+.plana img {
+  object-fit: cover;
 }
 
-@keyframes asoma {
-  from { transform: translateX(calc(100% + 14vw)) rotate(12deg); }
-  to { transform: none; }
+.cartel video {
+  opacity: 0;
+  transition: opacity 0.5s;
+  pointer-events: none;
 }
 
-@media (max-width: 1080px) {
-  .pantalla {
-    --ancho: min(60vw, 80svh);
-    left: 58%;
-  }
+.escena[data-abierta] video {
+  opacity: 1;
 }
 
-@media (max-width: 700px) {
-  .letrero {
-    --ancho: 94vw;
-    height: calc(var(--ancho) * 0.76);
-    margin-top: calc(var(--ancho) * -0.38);
-    transform: translateY(-34svh) scale(0.5);
+.domo {
+  position: absolute;
+  top: calc(-1 * var(--radio, 0px));
+  left: calc(-1 * var(--radio, 0px));
+  width: calc(2 * var(--radio, 0px));
+  height: calc(2 * var(--radio, 0px));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: grab;
+  will-change: transform;
+  touch-action: pan-y;
+}
+
+.domo:active {
+  cursor: grabbing;
+}
+
+.escena[data-abierta] .domo {
+  visibility: hidden;
+}
+
+.visita {
+  position: absolute;
+  right: var(--margen);
+  bottom: 5svh;
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.4rem;
+  padding: 0 1.7rem;
+  border-radius: 99px;
+  background: #b00d20;
+  color: #ffe9d6;
+  font-size: 1.1rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background 0.4s, color 0.4s, transform 0.3s var(--suave);
+}
+
+.visita:hover {
+  transform: scale(1.05);
+}
+
+.escena[data-abierta] .visita {
+  background: #ffe9d6;
+  color: #7d0715;
+}
+
+@container (max-aspect-ratio: 1/1) {
+  .titulo {
+    --p: max(100cqw / 390, 100cqh / 844);
+    top: 0;
+    left: calc(50cqw - 195 * var(--p));
+    font-size: calc(105.3 * var(--p));
   }
 
-  .cuerda {
-    top: 92%;
-    right: 12%;
-  }
-
-  .telon {
-    transform: scaleX(0.14);
-  }
-
-  @keyframes recoge {
-    to { transform: scaleX(0.14); }
-  }
-
-  @keyframes sube {
-    to { transform: translateY(-34svh) scale(0.5); }
-  }
-
-  .pantalla {
-    --ancho: 88vw;
-    left: 50%;
-    top: 27svh;
-    bottom: auto;
-    padding: 1.05rem;
-  }
-
-  .pantalla rect {
-    x: 0.52rem;
-    y: 0.52rem;
-    width: calc(100% - 1.04rem);
-    height: calc(100% - 1.04rem);
-    stroke-width: 0.4rem;
-  }
-
-  .pantalla button {
-    right: 1.3rem;
-    bottom: 1.3rem;
-  }
-
-  /* There is room for one strip of the poster: who it was for, and the way in. */
-  .cartel {
-    left: 4vw;
-    bottom: auto;
-    top: calc(27svh + 88vw * 0.625 + 1.1rem);
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0 0.9rem;
-    width: 92vw;
-    padding: 0.35rem 0.4rem 0.35rem 0.9rem;
-    text-align: left;
-    rotate: -1.2deg;
-  }
-
-  .cartel p {
+  .titulo svg {
     display: none;
   }
 
-  .cartel .grande:first-child {
-    display: block;
-    font-size: min(1.15rem, 4.5vw);
+  .feria {
+    top: calc(101.27 * var(--p));
+    left: calc(84.3 * var(--p));
   }
 
-  .cartel a {
-    margin: 0;
-    padding: 0.7rem 0.95rem;
-    font-size: 1.05rem;
-    white-space: nowrap;
+  .magica {
+    top: calc(185.5 * var(--p));
+    left: calc(42.97 * var(--p));
   }
 
-  .boletas {
-    right: 6vw;
-    bottom: 1.2svh;
+  .cartel video {
+    object-position: top;
   }
+
+  .frase {
+    right: var(--margen);
+    bottom: calc(3.4svh + 4.4rem);
+    max-width: 24em;
+  }
+
+  .visita {
+    right: auto;
+    bottom: 3.4svh;
+    left: var(--margen);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /*
+     * The poster opens from the light of the orb, that waits for it in the middle of
+     * the wall. Once open it has no clip at all: clipping the canvas costs frames.
+     */
+    .cartel {
+      animation: ilumina ease-in backwards;
+      animation-timeline: --mundo;
+      animation-range: contain 0svh contain 75svh;
+    }
+  }
+}
+
+@keyframes ilumina {
+  from { clip-path: circle(0 at 50% 62%); }
+  to { clip-path: circle(105% at 50% 62%); }
 }

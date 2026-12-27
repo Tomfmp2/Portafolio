@@ -3,6 +3,7 @@
 import { useLanguage } from "@/hooks/use-language";
 import Header from "@/components/shell/Header";
 import Air from "@/components/worlds/air/Air";
+import Feria from "@/components/worlds/feria/Feria";
 import Ocap from "@/components/worlds/ocap/Ocap";
 
 export default function Home() {
@@ -14,6 +15,7 @@ export default function Home() {
       <main id="contenido">
         <Air />
         <Ocap />
+        <Feria />
       </main>
     </>
   );
