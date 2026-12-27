@@ -5,7 +5,8 @@ import { useEffect, useRef, type RefObject } from "react";
 /**
  * Reports how far a world has been scrolled, in screens: 0 when its top reaches
  * the top of the viewport, 1 one screen later. It only listens while the world
- * is on or next to the screen, and never more than once per frame.
+ * is on or next to the screen, and never more than once per frame. A world whose
+ * end has passed is under the next one, so it no longer counts as visible.
  */
 export function useTravel(section: RefObject<HTMLElement | null>, onTravel: (screens: number, visible: boolean) => void) {
   const report = useRef(onTravel);
@@ -21,7 +22,9 @@ export function useTravel(section: RefObject<HTMLElement | null>, onTravel: (scr
     const read = () => {
       frame = 0;
       const stage = el.firstElementChild?.nextElementSibling ?? el;
-      report.current(-el.getBoundingClientRect().top / (stage.clientHeight || innerHeight), visible);
+      const height = stage.clientHeight || innerHeight;
+      const { top, bottom } = el.getBoundingClientRect();
+      report.current(-top / height, visible && bottom > height - 2);
     };
     const ask = () => {
       if (visible) frame ||= requestAnimationFrame(read);

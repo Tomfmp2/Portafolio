@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { IBM_Plex_Sans } from "next/font/google";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
+import { useContextRestarts } from "@/hooks/use-context-restarts";
+import { useDarkWorld } from "@/hooks/use-dark-world";
 import { useLanguage } from "@/hooks/use-language";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
@@ -27,6 +29,10 @@ const SLOW_FRAME = 19;
 const LEAST_DETAIL = 0.4;
 /** Screens of scroll at which the afternoon starts and the night has come. */
 const EVENING = { from: 0.85, to: 1.6 };
+/** When the next world is about to open from the orb, it goes to wait in the middle. */
+const FAREWELL = { at: 2.2, y: 0.62 };
+/** Screens after which the next world is opening: once the orb is waiting for it, the wall is not drawn again. */
+const COVERED = 2.42;
 const THINKING_MS = 1300;
 const LETTER_MS = 22;
 /** The word takes this share of the width, in one row and in two. */
@@ -58,6 +64,7 @@ export default function Ocap() {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNear(section, "60%");
+  const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);
   const [cast, setCast] = useState(false);
@@ -66,9 +73,10 @@ export default function Ocap() {
   const [example, setExample] = useState(0);
   const [turn, setTurn] = useState<Turn | null>(null);
   const [said, setSaid] = useState(0);
+  useDarkWorld("ocap", night);
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ hour: 0, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, thinking: false, person: false });
+  const scene = useRef({ hour: 0, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, thinking: false, person: false });
 
   useEffect(() => {
     scene.current.person = !!turn?.person;
@@ -78,6 +86,8 @@ export default function Ocap() {
     const timeline = !still && CSS.supports("animation-timeline: view()");
     const hour = timeline ? Math.min(1, Math.max(0, (screens - EVENING.from) / (EVENING.to - EVENING.from))) : 1;
     scene.current.hour = hour;
+    scene.current.leaving = timeline && screens > FAREWELL.at;
+    scene.current.covered = timeline && screens > COVERED;
     scene.current.visible = visible;
     setNight(hour > 0.66);
   });
@@ -103,11 +113,12 @@ export default function Ocap() {
       const family = getComputedStyle(box).getPropertyValue("--font-plex").split(",")[0];
       wall?.cast(Math.round(width * ratio), Math.round(height * ratio), (pen, w, h) => paintWord(pen, w, h, family));
       ready = false;
+      drawn = "";
     };
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      const { hour, visible, pointer, touched, thinking, person } = scene.current;
+      const { hour, leaving, covered, visible, pointer, touched, thinking, person } = scene.current;
       if (!wall) return;
       if (!ready) {
         ready = wall.advance();
@@ -118,16 +129,17 @@ export default function Ocap() {
       const seconds = now / 1000;
       const aspect = box.clientWidth / box.clientHeight;
       // It wanders along the word by itself, and follows the visitor for a while after they move.
-      const following = pointer && now - touched < 2600;
-      const goal = following ? pointer : { x: aspect * (0.5 + 0.36 * Math.cos(seconds * 0.27)), y: 0.38 + 0.15 * Math.sin(seconds * 0.41) };
-      const pull = still ? 1 : following ? 0.09 : 0.022;
+      const following = !leaving && pointer && now - touched < 2600;
+      const goal = leaving ? { x: aspect / 2, y: FAREWELL.y } : following ? pointer : { x: aspect * (0.5 + 0.36 * Math.cos(seconds * 0.27)), y: 0.38 + 0.15 * Math.sin(seconds * 0.41) };
+      if (covered && Math.hypot(goal.x - orb.x, goal.y - orb.y) < 0.02) return;
+      const pull = still ? 1 : following || leaving ? 0.09 : 0.022;
       orb.x += (goal.x - orb.x) * pull;
       orb.y += (Math.min(goal.y, ORB_FLOOR) - orb.y) * pull;
       const breath = thinking ? 0.72 + 0.28 * Math.sin(now / 95) : 1;
       const wanted = (person ? 0 : light.orb) * breath;
       power += (wanted - power) * (still ? 1 : 0.12);
       // By day nothing moves, so the last frame is still good.
-      const state = `${hour.toFixed(4)} ${power < 0.004 ? 0 : now} ${el.width}`;
+      const state = `${hour.toFixed(4)} ${power < 0.004 ? 0 : now}`;
       if (state === drawn) return;
       drawn = state;
       // Only consecutive frames say how fast the machine is.
@@ -162,16 +174,11 @@ export default function Ocap() {
     });
     return () => {
       cancelled = true;
+      wall?.dispose();
       watcher.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [near, still]);
-
-  // The header lives outside of this world, and its ink has to follow the light.
-  useEffect(() => {
-    document.documentElement.toggleAttribute("data-noche", night);
-    return () => document.documentElement.removeAttribute("data-noche");
-  }, [night]);
+  }, [near, still, restarts]);
 
   const ask = useCallback((text: string) => {
     const question = text.trim();
@@ -209,24 +216,25 @@ export default function Ocap() {
   return (
     <section ref={section} className={`mundo ${css.mundo} ${plex.variable}`} data-mundo="ocap" aria-labelledby="ocap-titulo">
       <span id="ocap" className="ancla" />
-      <div ref={stage} className={`escena ${css.escena}`} data-noche={night || undefined} onPointerMove={follow} onPointerDown={follow}>
+      <div ref={stage} className={`escena ${css.escena}`} data-noche={night || undefined} data-plana={flat || undefined} onPointerMove={follow} onPointerDown={follow}>
         <div className={css.muro}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={cast || undefined} />
           <h2 id="ocap-titulo" className={flat ? css.plano : "solo-lector"}>{ocap.title}</h2>
 
-          <p className={css.frase}>{ocap.intro}</p>
-
-          <form className={css.agente} onSubmit={submit} inert={!night}>
-            <div role="status">
-              {turn && <p className={css.pregunta}>{turn.question}</p>}
-              {turn && <p className={css.respuesta} aria-label={finished ? turn.reply : undefined}>{turn.reply.slice(0, said)}</p>}
-              {finished && <p className={css.fuente}>{turn.person ? ocap.person : turn.source ? fill(ocap.source, { source: turn.source }) : ocap.noSource}</p>}
-            </div>
-            <div className={css.escribir}>
-              <input aria-label={ocap.label} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={ocap.answers[example].ask} maxLength={MAX_MESSAGE} autoComplete="off" enterKeyHint="send" />
-              <button type="submit" aria-label={ocap.send}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 11.500 12 4.500l7 7" /></svg></button>
-            </div>
-          </form>
+          <div className={css.pie}>
+            <p className={css.frase}>{ocap.intro}</p>
+            <form className={css.agente} onSubmit={submit} inert={!night}>
+              <div role="status">
+                {turn && <p className={css.pregunta}>{turn.question}</p>}
+                {turn && <p className={css.respuesta} aria-label={finished ? turn.reply : undefined}>{turn.reply.slice(0, said)}</p>}
+                {finished && <p className={css.fuente}>{turn.person ? ocap.person : turn.source ? fill(ocap.source, { source: turn.source }) : ocap.noSource}</p>}
+              </div>
+              <div className={css.escribir}>
+                <input aria-label={ocap.label} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={ocap.answers[example].ask} maxLength={MAX_MESSAGE} autoComplete="off" enterKeyHint="send" />
+                <button type="submit" aria-label={ocap.send}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 11.500 12 4.500l7 7" /></svg></button>
+              </div>
+            </form>
+          </div>
 
           <a className={css.codigo} href={links.ocap} target="_blank" rel="noreferrer">{ocap.code}</a>
         </div>
