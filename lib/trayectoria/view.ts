@@ -9,7 +9,12 @@ export interface View {
   focal: number;
   horizon: number;
   eyes: number;
+  /** Metres ahead at which the road starts to fall to the valley. */
+  crest: number;
 }
+
+/** The crest is past the words of a stop and the car that waits behind them, in lengths of `near`. */
+const CREST_AT = 6.4;
 
 /** The first word of a stop goes from side to side at the bottom of the screen, whatever its shape. */
 export function driverView(width: number, height: number): View & { near: number } {
@@ -19,7 +24,7 @@ export function driverView(width: number, height: number): View & { near: number
   const lane = Math.min(width * (tall ? 0.94 : 0.9), below * 2.75);
   const focal = tall ? width * 1.15 : height * 0.92;
   const near = (LANE * focal) / lane;
-  return { focal, horizon, eyes: (below * near) / focal, near };
+  return { focal, horizon, eyes: (below * near) / focal, crest: near * CREST_AT, near };
 }
 
 /** The photographs of the car, in metres from the point of the road under the middle of its back. */
@@ -86,6 +91,7 @@ export function approach(t: number, width: number, height: number, view: View): 
     focal: view.focal * zoom,
     horizon: centre + SUN.up * height * zoom,
     eyes: view.eyes + TAKE_OFF * smooth(clamp(t / 0.55)),
+    crest: view.crest,
     zoom,
     used: smooth(clamp((t - 0.12) / 0.6)),
     gone: DRIVES_AWAY * smooth(clamp(t / 0.6)),
@@ -106,6 +112,7 @@ export function departure(t: number, width: number, height: number, view: View, 
     focal: view.focal,
     horizon: height / 2 + (view.horizon - height / 2) * risen,
     eyes: CAR.plateAt + (view.eyes - CAR.plateAt) * risen,
+    crest: view.crest,
     // Each metre looks shorter than the one before: growing by a ratio, the plate shrinks at an even pace.
     ahead: against * (cruise / against) ** smooth(t),
     /** Half the height of the plate, and how much lower than its middle is the one of the screen that it was. */

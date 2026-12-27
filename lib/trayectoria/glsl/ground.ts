@@ -15,11 +15,11 @@ export const TILE = { pixels: 512, metres: 3 };
  * the guard rail, and the edge where the ground falls to the valley; to the right, the concrete
  * ditch, and the foot of the bank cut into the mountain.
  */
-export const ROAD = { side: LANE / 2 + 0.22, left: -6.3, rail: -6.95, edge: -8.4, ditch: 2.55, bank: 3.3, end: 70 };
+export const ROAD = { side: LANE / 2 + 0.22, left: -6.3, rail: -6.95, edge: -8.4, ditch: 2.55, bank: 3.3, end: 110 };
 
 const LAYOUT = `
 const float LANE = ${LANE.toFixed(2)}, SIDE = ${ROAD.side.toFixed(2)}, LEFT = ${ROAD.left.toFixed(2)};
-const float DITCH = ${ROAD.ditch.toFixed(2)}, BANK = ${ROAD.bank.toFixed(2)}, EDGE = ${ROAD.edge.toFixed(2)}, END = ${ROAD.end.toFixed(1)};
+const float DITCH = ${ROAD.ditch.toFixed(2)}, BANK = ${ROAD.bank.toFixed(2)}, EDGE = ${ROAD.edge.toFixed(2)};
 `;
 
 /** What the light of the sky leaves on something that faces up. */
@@ -103,14 +103,14 @@ float glow(vec2 from) {
 
 void main() {
   vec2 ray = vec2(v_at.x - stage.x * 0.5, v_at.y - HORIZON) / FOCAL;
-  float down = max(ray.y, 0.0006);
-  float z = EYES / down;
+  float down = max(ray.y, browLine() + 0.0001);
+  float z = reach(down);
   float x = ray.x * z + drive.y - drive.w * z * z;
   float along = z + drive.x;
-  // What a pixel covers on the road: near the horizon, many metres ahead.
-  float wide = z / (FOCAL * lens.w), deep = z * wide / EYES + drive.z;
+  // What a pixel covers on the road: near the crest, many metres ahead.
+  float wide = z / (FOCAL * lens.w), deep = min(wide / max(down - 2.0 * FALLS * max(z - CREST, 0.0), 0.0001), 4.0) + drive.z;
   float ragged = (noise(vec2(along * 1.3, 3.5)) - 0.5) * 0.9 + (noise(vec2(along * 5.1, 8.5)) - 0.5) * 0.4;
-  float cover = smoothstep(-wide, wide, x + ragged - EDGE) * smoothstep(END, END * 0.72, z);
+  float cover = smoothstep(-wide, wide, x + ragged - EDGE) * clamp((ray.y - browLine()) * FOCAL * lens.w + 0.5, 0.0, 1.0);
   o_colour = vec4(0.0);
   if (cover <= 0.0) return;
 
@@ -175,10 +175,10 @@ void main() {
   surface = mix(surface, vec3(0.70, 0.72, 0.74) * grain, chalk * smoothstep(0.20, 0.50, tile.b) * 0.85);
   open = mix(mix(mix(open, white * 0.55, paint * worn), amber * 0.5, min(yellow, 1.0) * worn), vec3(0.45), chalk * smoothstep(0.20, 0.50, tile.b) * 0.85);
 
-  // The vehicle keeps our light from what is past it, hardly any sky gets under it, and it lights its own way.
+  // The vehicle keeps our light from what is past its wheels, hardly any sky gets under it, and it lights its own way.
   float past = z - ahead.x;
-  float shade = past > 0.0 ? smoothstep(0.70, 0.95, abs(x) * ahead.x / z) : 1.0;
-  float under = smoothstep(1.02, 0.62, abs(x)) * smoothstep(-0.35, 0.10, past) * smoothstep(3.9, 3.3, past);
+  float shade = 1.0 - smoothstep(0.86, 0.66, abs(x) * ahead.x / z) * smoothstep(0.10, 0.95, past);
+  float under = smoothstep(0.92, 0.60, abs(x)) * smoothstep(-0.10, 0.75, past) * smoothstep(3.9, 3.3, past);
   float foot = 1.0 - 0.55 * exp(-abs(x - BANK) / 0.22) - 0.30 * exp(-abs(x - DITCH) / 0.10);
   vec3 colour = surface * beams(x, z) * shade * HEADLIGHT * 2.1 + open * skylight() * (1.0 - under * 0.9) * foot;
   colour += open * beyond(x, past - 3.6) * HEADLIGHT * 1.7 * (1.0 - DAWN);
@@ -258,7 +258,7 @@ void main() {
   vec3 colour = earth * (lamps(v_spot) * relief * HEADLIGHT * 3.4 + skylight() * (0.35 + v_rise * 0.5) * clamp(1.0 + facing * 0.8, 0.3, 1.7));
   float across = (v_spot.x - drive.y) / v_spot.z;
   colour = mix(colour, haze(across + far.y), 1.0 - exp(-v_spot.z * v_spot.z / mix(16000.0, 5200.0, DAWN)));
-  o_colour = seen(colour, smoothstep(${ROAD.end.toFixed(1)}, ${(ROAD.end * 0.72).toFixed(1)}, v_spot.z));
+  o_colour = seen(colour, over(v_spot.y, v_spot.z) * smoothstep(${ROAD.end.toFixed(1)}, ${(ROAD.end * 0.72).toFixed(1)}, v_spot.z));
 }`;
 
 export const RAIL = `${SCENE}
@@ -276,7 +276,7 @@ void main() {
   float beam = smoothstep(-pixel, pixel, tall - BOTTOM) * smoothstep(-pixel, pixel, BOTTOM + TALL - tall);
   float post = abs(fract(along / POSTS) - 0.5) * POSTS;
   float foot = smoothstep(stretch, -stretch, post - 0.065) * min(1.0, 0.13 / stretch) * step(tall, BOTTOM + TALL * 0.5);
-  float cover = max(beam, foot) * smoothstep(${ROAD.end.toFixed(1)}, ${(ROAD.end * 0.72).toFixed(1)}, z);
+  float cover = max(beam, foot) * over(tall, z);
   if (cover <= 0.004) { o_colour = vec4(0.0); return; }
   // The bent steel turns its face up and down twice.
   float tilt = 1.05 * sin(up * 12.566) * smoothstep(0.0, 0.08, up) * smoothstep(1.0, 0.92, up);

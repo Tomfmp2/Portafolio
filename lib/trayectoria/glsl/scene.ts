@@ -20,7 +20,7 @@ layout(std140) uniform Scene {
   vec4 ahead;
   /** Pixels that the mountains take for each unit of tangent, how much the car has turned, where the sun is over the horizon and half its width. */
   vec4 far;
-  /** On the way to the sun: how used the eyes are to its light. */
+  /** On the way to the sun: how used the eyes are to its light. And metres ahead at which the road starts to fall to the valley. */
   vec4 closer;
 };
 #define FOCAL lens.x
@@ -29,9 +29,27 @@ layout(std140) uniform Scene {
 #define HIGH light.x
 #define DAWN light.y
 #define USED closer.x
+#define CREST closer.y
 #define IN_WATER (ahead.w > 0.5)
 /** The road comes down from the airport, and levels out in the valley: what is far away is seen higher than where the road leads. */
 #define SLOPE mix(0.075, 0.026, DAWN)
+/** Past the crest, metres that the road falls for each one ahead, squared. */
+const float FALLS = 0.0007;
+float drop(float z) { float past = max(z - CREST, 0.0); return past * past * FALLS; }
+/** The last of the road that is seen: how many metres away it is, and how far under the horizon, as a tangent. */
+float brow() { return sqrt(EYES / FALLS + CREST * CREST); }
+float browLine() { return 2.0 * FALLS * (brow() - CREST); }
+/** Metres to the point of the road that is seen so far under the horizon. */
+float reach(float down) {
+  if (EYES <= down * CREST) return EYES / down;
+  float b = 2.0 * FALLS * CREST + down;
+  return (b - sqrt(max(b * b - 4.0 * FALLS * (EYES + FALLS * CREST * CREST), 0.0))) / (2.0 * FALLS);
+}
+/** How much is seen, over the crest, of something that stands on the road. */
+float over(float height, float z) {
+  if (IN_WATER || z < brow()) return 1.0;
+  return clamp((height - drop(z) - EYES + browLine() * z) * FOCAL * lens.w / z + 0.5, 0.0, 1.0);
+}
 const vec3 HEADLIGHT = vec3(1.0, 0.83, 0.60), TAIL = vec3(1.0, 0.022, 0.012), SUNLIGHT = vec3(1.0, 0.40, 0.10);
 `;
 
@@ -49,7 +67,7 @@ void main() {
 export const PLACE = `
 vec4 place(vec3 at) {
   float across = at.x - drive.y + drive.w * at.z * at.z;
-  float height = IN_WATER ? -at.y : at.y;
+  float height = (at.y - drop(at.z)) * (IN_WATER ? -1.0 : 1.0);
   vec2 pixel = vec2(stage.x * 0.5 + across / at.z * FOCAL, HORIZON + (EYES - height) / at.z * FOCAL);
   // The distance goes in w, so that what is painted on a surface follows its perspective.
   return vec4(pixel.x / stage.x * 2.0 - 1.0, 1.0 - (pixel.y - stage.z) / stage.w * 2.0, 0.0, 1.0) * at.z;

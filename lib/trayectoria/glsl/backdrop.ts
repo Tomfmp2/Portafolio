@@ -64,7 +64,7 @@ void main() {
   air += vec3(1.0, 0.36, 0.075) * (exp(-wide * 6.5) * 1.5 + exp(-wide * 22.0) * 2.0) * risen * (1.0 - 0.62 * USED);
   float soft = 0.8 / (stage.y * lens.w);
   float disc = smoothstep(far.w + soft, far.w - soft, distance_);
-  air = mix(air, vec3(11.0, 5.4, 1.35) * (IN_WATER ? 0.35 : exp(-3.1 * USED)), disc);
+  air = mix(air, vec3(11.0, 5.4, 1.35) * (IN_WATER ? 0.35 * exp(-2.2 * USED) : exp(-3.1 * USED)), disc);
 
   vec4 land = texture(u_mountains, vec2(at.x / ${(VIEW.side * 2).toFixed(2)} + 0.5, (${VIEW.over} - at.y) / ${(VIEW.over + VIEW.under).toFixed(2)}));
   land.a *= step(at.y, ${VIEW.over - 0.002});
@@ -76,7 +76,7 @@ void main() {
   ground = mix(ground, haze(at.x - 0.05) * (1.0 + risen * exp(-side * 3.0) * 0.5), mist);
   ground *= 1.0 - 0.75 * USED;
   o_colour = seen(mix(air, ground, land.a), 1.0);
-  if (USED > 0.0 && disc > 0.0 && land.a < 1.0) o_colour.rgb = mix(o_colour.rgb, skin(sun / far.w), smoothstep(0.0, 0.08, USED) * disc * (1.0 - land.a));
+  if (!IN_WATER && USED > 0.0 && disc > 0.0 && land.a < 1.0) o_colour.rgb = mix(o_colour.rgb, skin(sun / far.w), smoothstep(0.0, 0.08, USED) * disc * (1.0 - land.a));
 }`;
 
 /** The lamps of Bucaramanga and the towns around it, each one where it is. */
@@ -84,13 +84,13 @@ export const TOWN = `${SCENE}
 /** Tangents from the middle of the picture, brightness and chance. */
 layout(location = 0) in vec4 a_lamp;
 out vec3 v_colour;
-const float END = ${ROAD.end.toFixed(1)}, EDGE = ${ROAD.edge.toFixed(2)};
+const float EDGE = ${ROAD.edge.toFixed(2)};
 void main() {
   vec2 at = vec2(a_lamp.x - far.y, a_lamp.y + SLOPE) * far.x;
   vec2 pixel = vec2(stage.x * 0.5 + at.x, HORIZON - (IN_WATER ? -at.y : at.y));
   // Under the horizon the road covers them, but for what is past its edge.
-  float z = EYES * FOCAL / max(-at.y, 0.01);
-  bool hidden = z < END && at.x / FOCAL * z + drive.y - drive.w * z * z > EDGE;
+  float down = -at.y / FOCAL, z = reach(max(down, browLine()));
+  bool hidden = down > browLine() && at.x / FOCAL * z + drive.y - drive.w * z * z > EDGE;
   float size = clamp(0.55 + a_lamp.z * 0.50, 0.6, 1.7) * lens.w * max(1.0, stage.y / 900.0);
   float flicker = 0.75 + 0.25 * sin(a_lamp.w * 90.0 + drive.x * (0.5 + a_lamp.w));
   v_colour = mix(vec3(1.0, 0.44, 0.12), vec3(0.95, 0.88, 0.74), step(0.62, fract(a_lamp.w * 7.0)))

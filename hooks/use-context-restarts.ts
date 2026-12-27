@@ -14,9 +14,14 @@ export function useContextRestarts(canvas: RefObject<HTMLCanvasElement | null>, 
     if (!surface) return;
     const lost = (event: Event) => {
       event.preventDefault();
+      // What is left of the canvas is a white sheet with a broken picture.
+      surface.style.visibility = "hidden";
       onLost?.();
     };
-    const restored = () => setRestarts((count) => count + 1);
+    const restored = () => {
+      surface.style.visibility = "";
+      setRestarts((count) => count + 1);
+    };
     surface.addEventListener("webglcontextlost", lost);
     surface.addEventListener("webglcontextrestored", restored);
     return () => {

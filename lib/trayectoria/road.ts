@@ -421,7 +421,7 @@ export class Road {
       ahead, CAR.lamp.x, CAR.lamp.y, 0,
       // On a phone the mountains are seen closer: there, less of them fits.
       Math.max(view.focal, stage.height * 0.8 * view.zoom), heading, (-0.06 + (SUN.up + 0.06) * smooth((dawn - 0.55) / 0.45)) * view.zoom, SUN.wide * view.zoom,
-      view.used, 0, 0, 0,
+      view.used, view.crest, 0, 0,
     ]);
     gl.bindBuffer(gl.UNIFORM_BUFFER, scenes.sight);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, numbers);

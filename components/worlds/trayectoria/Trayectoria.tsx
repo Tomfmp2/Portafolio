@@ -138,6 +138,8 @@ export default function Trayectoria() {
     };
 
     const watcher = new ResizeObserver(place);
+    // It is placed by its corner, the one from which the road measures.
+    if (before) before.style.transformOrigin = "0 0";
     const lettering = before ? getComputedStyle(before).fontFamily : family;
     const fonts = [`800 100px ${family}`, `700 100px ${lettering}`, `600 100px ${lettering}`];
     Promise.all(fonts.map((font) => document.fonts.load(font, "TOM027"))).catch(() => undefined).then(() => {
@@ -153,7 +155,7 @@ export default function Trayectoria() {
       road?.dispose();
       watcher.disconnect();
       cancelAnimationFrame(frame);
-      if (before) before.style.transform = "";
+      if (before) before.style.transform = before.style.transformOrigin = "";
     };
   }, [near, drive, restarts, still, finished]);
 

@@ -15,6 +15,9 @@ layout(location = 2) in vec4 a_piece;
 out vec2 v_uv;
 out vec3 v_spot;
 out vec3 v_dice;
+/** Pixels of the picture from its left side and from its top, and how wide it is. */
+out vec2 v_edge;
+flat out float v_side;
 ${PLACE}
 void main() {
   vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2);
@@ -22,9 +25,12 @@ void main() {
   v_spot = vec3(a_where.x + (corner.x * 2.0 - 1.0) * abs(a_size.x), a_where.y + corner.y * a_size.y, z);
   float across = a_size.x < 0.0 ? 1.0 - corner.x : corner.x;
   v_uv = (a_piece.xy + vec2(across, 1.0 - corner.y) * a_piece.zw) / ${ATLAS}.0;
+  v_edge = vec2(corner.x, 1.0 - corner.y) * a_piece.zw;
+  v_side = a_piece.z;
   // Grass comes out of the ground; what has a trunk stands on it.
   v_dice = vec3(a_where.w, a_size.z, a_size.y < abs(a_size.x) ? corner.y * 5.0 : 1.0);
-  gl_Position = z < 0.9 || z > ${ROAD.end.toFixed(1)} * 1.6 ? vec4(2.0, 2.0, 2.0, 1.0) : place(v_spot);
+  bool hidden = z > brow() && a_where.y + a_size.y - drop(z) < EYES - browLine() * z;
+  gl_Position = z < 0.9 || z > ${ROAD.end.toFixed(1)} || hidden ? vec4(2.0, 2.0, 2.0, 1.0) : place(v_spot);
 }`;
 
 export const PLANT = `${SCENE}
@@ -32,12 +38,16 @@ uniform sampler2D u_plants;
 in vec2 v_uv;
 in vec3 v_spot;
 in vec3 v_dice;
+in vec2 v_edge;
+flat in float v_side;
 out vec4 o_colour;
 ${LIGHT}
 void main() {
   vec4 leaf = texture(u_plants, v_uv, -0.6);
+  // Next to its sides, a reduced picture has something of the plant that is beside it.
+  vec2 inside = vec2(min(v_edge.x, v_side - v_edge.x), v_edge.y) / max(fwidth(v_edge), vec2(0.5));
   // Reducing a picture thins its leaves out: what is far keeps its body.
-  float cover = smoothstep(0.06, 0.62, leaf.a) * smoothstep(0.9, 2.2, v_spot.z) * smoothstep(0.05, 1.0, v_dice.z);
+  float cover = smoothstep(0.06, 0.62, leaf.a) * smoothstep(0.4, 1.8, min(inside.x, inside.y)) * smoothstep(0.9, 2.2, v_spot.z) * smoothstep(0.05, 1.0, v_dice.z) * (v_spot.x > ${ROAD.edge.toFixed(2)} ? over(v_spot.y, v_spot.z) : 1.0);
   if (cover < 0.01) { o_colour = vec4(0.0); return; }
   float front = leaf.r * leaf.r, through = leaf.g * leaf.g, wood = clamp(leaf.b + v_dice.y, 0.0, 1.0);
   vec3 green = mix(vec3(0.72, 0.98, 0.26), vec3(1.10, 0.92, 0.34), v_dice.x * v_dice.x);
