@@ -1,12 +1,10 @@
 import { Shader, WHOLE_CANVAS } from "@/lib/gl";
+import { ROW, paintDigits } from "./digits";
 import type { Reel } from "./reel";
 
 export const DRUMS = 3;
 /** Faces of each drum that the card knows about: more than the ones that are ever in sight. */
 const FACES = 6;
-const DIGITS = 10;
-/** Digits in each row of the texture. */
-const ROW = 5;
 /** Share of its column that a digit takes, here and on the plate, and empty room around it in the texture. */
 const FILL = 0.93;
 const FILL_ON_PLATE = 0.72;
@@ -16,8 +14,6 @@ const FACE = 1.34;
 const HALF = 0.47;
 /** Part of a frame that the shutter stays open. */
 const SHUTTER = 0.9 / 60;
-/** Widths that a variable font can be asked for in a canvas. */
-const STRETCHES = ["ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "normal", "semi-expanded", "expanded", "extra-expanded"];
 
 export interface Box {
   left: number;
@@ -160,33 +156,8 @@ export class Drums {
     const pen = sheet.getContext("2d", { alpha: false })!;
     pen.fillRect(0, 0, sheet.width, sheet.height);
     pen.fillStyle = "#fff";
-    for (const [tall, from] of [[cell.single, 0], [cell.double, cell.single * 2]]) {
-      const type = this.fit(pen, family, digit / (tall / room));
-      for (let value = 0; value < DIGITS; value++) {
-        const bounds = pen.measureText(String(value));
-        const scale = tall / room / type.height;
-        pen.save();
-        pen.translate((value % ROW) * cell.width + cell.width / 2, from + Math.floor(value / ROW) * tall + tall / 2 + (type.height * scale) / 2);
-        pen.scale(digit / type.width, scale);
-        pen.fillText(String(value), (bounds.actualBoundingBoxLeft - bounds.actualBoundingBoxRight) / 2, 0);
-        pen.restore();
-      }
-    }
+    for (const [tall, from] of [[cell.single, 0], [cell.double, cell.single * 2]]) paintDigits(pen, family, { width: cell.width, height: tall }, { width: digit, height: tall / room }, from);
     this.stale = true;
-  }
-
-  /** Picks the width of the font that is closest to the shape of the digits, and says how much one measures at that size. */
-  private fit(pen: CanvasRenderingContext2D, family: string, shape: number) {
-    const sizes = STRETCHES.map((stretch) => {
-      const font = `900 ${stretch} 200px ${family}`;
-      pen.font = font;
-      const zero = pen.measureText("0");
-      const one = pen.measureText("1");
-      return { font, width: zero.actualBoundingBoxLeft + zero.actualBoundingBoxRight, height: one.actualBoundingBoxAscent + one.actualBoundingBoxDescent };
-    });
-    const best = sizes.reduce((a, b) => (Math.abs(b.width / b.height - shape) < Math.abs(a.width / a.height - shape) ? b : a));
-    pen.font = best.font;
-    return best;
   }
 
   draw(reels: readonly Reel[], { to, progress }: Leaving) {
