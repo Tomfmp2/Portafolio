@@ -34,6 +34,27 @@ function distance2D(grid: Float64Array, width: number, height: number) {
   for (let y = 0; y < height; y++) distance1D(grid, y * width, 1, width, f, v, z);
 }
 
+/** Weights of a soft blur one pixel wide. */
+const BLUR = [1, 4, 6, 4, 1].map((weight) => weight / 16);
+
+/** Irons out the wobble that the pixels of the drawing leave on slanted lines. Corners come out a little rounder. */
+export function smoothField(field: Float32Array<ArrayBuffer>, width: number, height: number, passes: number) {
+  let from = field;
+  let to = new Float32Array(field.length);
+  for (const [stride, length, lines, step] of Array.from({ length: passes }, () => [[1, width, height, width], [width, height, width, 1]]).flat()) {
+    for (let line = 0; line < lines; line++) {
+      const start = line * step;
+      for (let i = 0; i < length; i++) {
+        let sum = 0;
+        for (let k = -2; k <= 2; k++) sum += BLUR[k + 2] * from[start + Math.min(length - 1, Math.max(0, i + k)) * stride];
+        to[start + i * stride] = sum;
+      }
+    }
+    [from, to] = [to, from];
+  }
+  return from;
+}
+
 /** Distance to the outline of a drawing in pixels, positive inside, from the coverage of each pixel. */
 export function signedDistance(alpha: Uint8Array, width: number, height: number) {
   const outside = new Float64Array(width * height);

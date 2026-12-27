@@ -52,6 +52,24 @@ export class Shader {
   }
 }
 
+/** Side of the square of random numbers. A power of two. */
+export const CHANCE = 256;
+
+/** A square of random numbers, the same for everyone: what was checked is what is seen. */
+export function chanceTexture(gl: WebGL2RenderingContext) {
+  let seed = 20260727;
+  const numbers = Uint8Array.from({ length: CHANCE * CHANCE * 4 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed >>> 24;
+  });
+  const texture = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, CHANCE, CHANCE, 0, gl.RGBA, gl.UNSIGNED_BYTE, numbers);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  return texture;
+}
+
 /** An image decoded away from the page, ready to become a texture. */
 export async function loadBitmap(src: string) {
   const response = await fetch(src);

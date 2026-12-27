@@ -1,5 +1,5 @@
-import type { Drawing } from "@/lib/distance-field.worker";
-import { Shader, WHOLE_CANVAS } from "@/lib/gl";
+import { CHANCE, Shader, WHOLE_CANVAS, chanceTexture } from "@/lib/gl";
+import { coverageOf, measureField } from "@/lib/measure-field";
 
 /**
  * A wall of cast concrete with a word standing out of it, lit in real time.
@@ -28,8 +28,6 @@ const DEPTH = 0.034;
 const FIELD_SCALE = 0.5;
 /** Each of the two passes that cast the wall is done in strips, one per frame, so that it never holds up the scroll. */
 const STRIPS = 6;
-/** Side of the square of random numbers. A power of two. */
-const CHANCE = 256;
 /** Steps towards each light at full detail: among the letters, and in the grain of the concrete. */
 const STEPS = { letters: 26, grain: 6 };
 
@@ -270,7 +268,7 @@ export class Wall {
   private relief: WebGLTexture | null = null;
   private slope: WebGLTexture | null = null;
   private size = { width: 0, height: 0 };
-  private measuring: Worker | null = null;
+  private measuring: AbortController | null = null;
   private strip = 0;
 
   /** Null when the browser cannot draw into textures with decimals, which the relief needs. */
@@ -288,15 +286,7 @@ export class Wall {
     this.mouldTarget = gl.createFramebuffer()!;
     this.castTarget = gl.createFramebuffer()!;
     gl.bindVertexArray(gl.createVertexArray());
-
-    // The same numbers for everyone: the wall that was checked is the one that is seen.
-    let seed = 20260727;
-    const numbers = Uint8Array.from({ length: CHANCE * CHANCE * 4 }, () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed >>> 24;
-    });
-    this.chance = this.texture(gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, CHANCE, CHANCE, 0, gl.RGBA, gl.UNSIGNED_BYTE, numbers);
+    this.chance = chanceTexture(gl);
   }
 
   /**
@@ -309,33 +299,26 @@ export class Wall {
     sheet.height = Math.round(height * FIELD_SCALE);
     const pen = sheet.getContext("2d", { willReadFrequently: true })!;
     draw(pen, sheet.width, sheet.height);
-    const { data } = pen.getImageData(0, 0, sheet.width, sheet.height);
-    const alpha = new Uint8Array(sheet.width * sheet.height);
-    for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
-
     this.dispose();
-    const drawing: Drawing = { alpha, width: sheet.width, height: sheet.height };
-    const worker = new Worker(new URL("../distance-field.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data: field }: MessageEvent<Float32Array>) => {
-      this.dispose();
-      this.prepare({ width, height }, drawing, field);
-    };
-    worker.postMessage(drawing);
-    this.measuring = worker;
+    this.measuring = new AbortController();
+    measureField(coverageOf(pen), this.measuring.signal, (field) => {
+      this.measuring = null;
+      this.prepare({ width, height }, sheet, field);
+    });
   }
 
   /** Stops the work that goes on away from the page. */
   dispose() {
-    this.measuring?.terminate();
+    this.measuring?.abort();
     this.measuring = null;
   }
 
-  private prepare(size: { width: number; height: number }, drawing: Drawing, field: Float32Array) {
+  private prepare(size: { width: number; height: number }, sheet: HTMLCanvasElement, field: Float32Array) {
     const { gl } = this;
     this.size = size;
     for (const old of [this.field, this.mould, this.relief, this.slope]) gl.deleteTexture(old);
     this.field = this.texture(gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, drawing.width, drawing.height, 0, gl.RED, gl.FLOAT, field.map((distance) => distance / drawing.height));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sheet.width, sheet.height, 0, gl.RED, gl.FLOAT, field);
     const plate = (filter: number) => {
       const texture = this.texture(filter);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, size.width, size.height);
