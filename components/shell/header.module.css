@@ -99,7 +99,7 @@
 .indice li[data-mundo="ocap"] { --fondo: #a3a19c; }
 .indice li[data-mundo="feria"] { --fondo: #ffb9cb; --letra: #b00d20; }
 .indice li[data-mundo="api"] { --fondo: #1fd17a; }
-.indice li[data-mundo="programas"] { --fondo: #141414; --letra: #f4f1e8; }
+.indice li[data-mundo="taller"] { --fondo: #f9b800; }
 .indice li[data-mundo="trayectoria"] { --fondo: #e9e7e2; }
 .indice li[data-mundo="contacto"] { --fondo: var(--naranja); }
 

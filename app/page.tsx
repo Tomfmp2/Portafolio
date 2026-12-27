@@ -6,6 +6,7 @@ import Air from "@/components/worlds/air/Air";
 import Api from "@/components/worlds/api/Api";
 import Feria from "@/components/worlds/feria/Feria";
 import Ocap from "@/components/worlds/ocap/Ocap";
+import Taller from "@/components/worlds/taller/Taller";
 
 export default function Home() {
   const { t } = useLanguage();
@@ -18,6 +19,7 @@ export default function Home() {
         <Ocap />
         <Feria />
         <Api />
+        <Taller />
       </main>
     </>
   );

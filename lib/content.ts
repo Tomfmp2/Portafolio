@@ -9,8 +9,8 @@ export const links = {
   telegram: "https://t.me/TomasMedinaDev",
   ocap: "https://github.com/Tomfmp2/OCAP-Open-Conversational-Automation-Platform",
   feria: "https://festivalmagico.vercel.app",
-  autotaller: "https://github.com/Tomfmp2/AutoTallerManager-",
-  tiquetes: "https://github.com/Tomfmp2/Sistema-de-Gesti-n-de-Tiquetes-A-reos",
+  taller: "https://github.com/Tomfmp2/AutoTallerManager",
+  tiquetes: "https://github.com/Tomfmp2/sistema-gestion-tiquetes-aereos",
   betplay: "https://github.com/Tomfmp2/ligaBetplay_C-",
   banking: "https://github.com/Tomfmp2/banking-system-Python",
   techdistrib: "https://github.com/Tomfmp2/MySQL-2-final-project",
@@ -30,7 +30,7 @@ const es = {
       ocap: "OCAP",
       feria: "Feria Mágica",
       api: "API",
-      programas: "Programas",
+      taller: "Taller",
       trayectoria: "Trayectoria",
       contacto: "Escríbeme",
     },
@@ -95,6 +95,21 @@ const es = {
       retry: "Toca el número para intentarlo otra vez.",
     },
   },
+  taller: {
+    title: "AutoTallerManager",
+    plate: "Escribe tu placa",
+    next: "Pasar al siguiente estado",
+    code: "Ver el código",
+    steps: [
+      { line: "BUCARAMANGA", says: "AutoTallerManager lleva el trabajo de un taller de carros, de la cita a la factura. Lo hice solo, con C#, .NET 10, PostgreSQL y React." },
+      { line: "PROGRAMADA", says: "El {plate} ya tiene cita. Sin ella, el mecánico no puede enviar un diagnóstico." },
+      { line: "DIAGNÓSTICO LISTO", says: "Necesita frenos: tres horas de trabajo y unas pastillas nuevas." },
+      { line: "POR APROBAR", says: "La factura se arma sola: mano de obra, pastillas e IVA suman {total}." },
+      { line: "ESPERANDO PAGO", says: "El dueño la aprobó. Sin su visto bueno, el programa no recibe el pago." },
+      { line: "EN PROCESO", says: "Pago confirmado: el {plate} entra a reparación." },
+      { line: "COMPLETADA", says: "De cada cambio queda guardado quién lo hizo, cuándo y qué decía antes." },
+    ],
+  },
 };
 
 type Content = typeof es;
@@ -113,7 +128,7 @@ const en: Content = {
       ocap: "OCAP",
       feria: "Feria Mágica",
       api: "API",
-      programas: "Programs",
+      taller: "Workshop",
       trayectoria: "Path so far",
       contacto: "Write to me",
     },
@@ -177,6 +192,21 @@ const en: Content = {
       wait: "You can ask again in {seconds} s.",
       retry: "Press the number to try again.",
     },
+  },
+  taller: {
+    title: "AutoTallerManager",
+    plate: "Type your number plate",
+    next: "Go to the next status",
+    code: "See the code",
+    steps: [
+      { line: "BUCARAMANGA", says: "AutoTallerManager runs the work of a car workshop, from the appointment to the invoice. I built it on my own, with C#, .NET 10, PostgreSQL and React." },
+      { line: "SCHEDULED", says: "{plate} has an appointment. Without one, the mechanic can't send a diagnosis." },
+      { line: "DIAGNOSED", says: "It needs brakes: three hours of work and a new set of pads." },
+      { line: "TO BE APPROVED", says: "The invoice adds itself up: labour, pads and tax come to {total}." },
+      { line: "AWAITING PAYMENT", says: "The owner approved it. Without that, the program won't take the payment." },
+      { line: "IN PROGRESS", says: "Payment confirmed: {plate} goes in for repair." },
+      { line: "COMPLETED", says: "Every change keeps who made it, when, and what it said before." },
+    ],
   },
 };
 

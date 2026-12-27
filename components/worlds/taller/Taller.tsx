@@ -1,0 +1,215 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { Barlow_Condensed } from "next/font/google";
+import { useContextRestarts } from "@/hooks/use-context-restarts";
+import { useLanguage } from "@/hooks/use-language";
+import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
+import { useNear } from "@/hooks/use-near";
+import { useTravel } from "@/hooks/use-travel";
+import { content, links } from "@/lib/content";
+import { TOTAL } from "@/lib/taller/invoice";
+import { Plate, type Box } from "@/lib/taller/plate";
+import { PLACES, Press } from "@/lib/taller/press";
+import { fill } from "@/lib/text";
+import css from "./taller.module.css";
+
+// Drawn after the car plates and the road signs of California.
+const barlow = Barlow_Condensed({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-barlow", preload: false });
+
+const MAX_PIXELS = 2_800_000;
+const FIRST_PLATE = "TOM027";
+/** Screens after which the order goes on to each of its next states. */
+const STATES_AT = [1.05, 1.35, 1.65, 1.95, 2.25, 2.55];
+/** Everything that can be stamped under the letters, in both languages. */
+const LINES = [...new Set(Object.values(content).flatMap(({ taller }) => taller.steps.map(({ line }) => line)))];
+/** How far the lamps swing with the pointer, and with the scroll where there is none. */
+const SWING = { x: 0.8, y: 0.5, scroll: 0.45 };
+
+const normalise = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, PLACES);
+const spaced = (plate: string) => plate.replace(/^([A-Z]{3})(?=.)/, "$1\u00a0");
+
+export default function Taller() {
+  const { t: { taller }, lang } = useLanguage();
+  const still = useMedia(REDUCED_MOTION);
+  const section = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const places = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLButtonElement>(null);
+  const bolts = useRef<HTMLDivElement>(null);
+  const near = useNear(section, "60%");
+  const restarts = useContextRestarts(canvas);
+
+  const [flat, setFlat] = useState(false);
+  const [painted, setPainted] = useState(false);
+  const [plate, setPlate] = useState(FIRST_PLATE);
+  /** Place where the next letter goes, while the visitor is writing. */
+  const [caret, setCaret] = useState(-1);
+  const [step, setStep] = useState(0);
+
+  const [press] = useState(() => new Press());
+  /** What the drawing loop reads: it lives outside React because it changes on every frame. */
+  const scene = useRef({ visible: false, arrived: false, stale: true, scrolled: 0, swing: 0, aim: { x: 0, y: 0 }, tilt: { x: 0, y: 0 } });
+
+  useEffect(() => {
+    press.ask(plate, taller.steps[step].line);
+    if (!still) return;
+    press.settle();
+    scene.current.stale = true;
+  }, [press, plate, taller, step, still]);
+
+  useTravel(section, (screens, visible) => {
+    const state = scene.current;
+    state.visible = visible;
+    const timeline = !still && CSS.supports("animation-timeline: view()");
+    // The letters fall when the plate is almost in its place.
+    if (visible && (!timeline || screens > 0.55)) state.arrived = true;
+    if (!timeline) return;
+    state.swing = Math.sin(screens * 2.4) * SWING.scroll;
+    const reached = STATES_AT.filter((at) => screens >= at).length;
+    if (reached === state.scrolled) return;
+    state.scrolled = reached;
+    setStep(reached);
+  });
+
+  useEffect(() => {
+    const el = canvas.current;
+    const box = stage.current;
+    if (!near || !el || !box) return;
+    const family = getComputedStyle(box).getPropertyValue("--font-barlow").split(",")[0];
+    let metal: Plate | null = null;
+    let frame = 0;
+    let last = 0;
+    let cancelled = false;
+
+    const place = () => {
+      const { clientWidth: width, clientHeight: height } = box;
+      const inside = (part: Element): Box => {
+        const { offsetLeft, offsetTop, offsetWidth, offsetHeight, offsetParent } = part as HTMLElement;
+        const parent = offsetParent === box || !offsetParent ? { x: 0, y: 0 } : { x: (offsetParent as HTMLElement).offsetLeft, y: (offsetParent as HTMLElement).offsetTop };
+        return { x: parent.x + offsetLeft + offsetWidth / 2, y: parent.y + offsetTop + offsetHeight / 2, width: offsetWidth, height: offsetHeight };
+      };
+      metal?.arrange({
+        width,
+        height,
+        ratio: Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height))),
+        places: Array.from(places.current!.children, inside),
+        line: inside(line.current!),
+        bolts: Array.from(bolts.current!.children, inside),
+      });
+      scene.current.stale = true;
+    };
+
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      const seconds = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const state = scene.current;
+      if (!metal?.ready || (!state.visible && !state.stale)) return;
+      const { tilt, aim } = state;
+      const away = { x: aim.x + state.swing - tilt.x, y: aim.y - tilt.y };
+      const swinging = !still && Math.hypot(away.x, away.y) > 1e-3;
+      const stamping = state.arrived && !press.still;
+      if (!swinging && !stamping && !state.stale) return;
+      if (swinging) {
+        const reach = 1 - Math.exp(-7 * seconds);
+        tilt.x += away.x * reach;
+        tilt.y += away.y * reach;
+      }
+      if (stamping) press.advance(seconds);
+      metal.draw(press, tilt);
+      state.stale = false;
+      setPainted(true);
+    };
+
+    const watcher = new ResizeObserver(place);
+    Promise.all(["600", "700"].map((weight) => document.fonts.load(`${weight} 100px ${family}`, "TOM027Ó"))).catch(() => undefined).then(() => {
+      if (cancelled) return;
+      metal = Plate.create(el, family, LINES);
+      if (!metal) return setFlat(true);
+      watcher.observe(box);
+      frame = requestAnimationFrame(draw);
+    });
+    return () => {
+      cancelled = true;
+      metal?.dispose();
+      watcher.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [near, press, restarts, still]);
+
+  const lean = ({ pointerType, clientX, clientY }: PointerEvent) => {
+    if (still || pointerType !== "mouse") return;
+    scene.current.aim = { x: (clientX / innerWidth - 0.5) * SWING.x, y: (clientY / innerHeight - 0.5) * SWING.y };
+  };
+
+  /** The field starts empty, but the plate keeps its letters until the first new one falls. */
+  const start = (input: HTMLInputElement) => {
+    input.value = "";
+    setCaret(0);
+  };
+  const write = ({ currentTarget: input }: FormEvent<HTMLInputElement>) => {
+    const written = normalise(input.value);
+    if (written.length === PLACES) input.value = written;
+    setPlate(written);
+    setCaret(written.length);
+    // With the plate complete, the keyboard of a phone would only cover it.
+    if (written.length === PLACES && matchMedia("(pointer: coarse)").matches) input.blur();
+  };
+  const leave = (input: HTMLInputElement) => {
+    const kept = normalise(input.value) || plate || FIRST_PLATE;
+    input.value = kept;
+    setPlate(kept);
+    setCaret(-1);
+  };
+  const finish = ({ key, currentTarget }: KeyboardEvent<HTMLInputElement>) => {
+    if (key === "Enter" || key === "Escape") currentTarget.blur();
+  };
+
+  const { steps } = taller;
+  const total = new Intl.NumberFormat(lang === "es" ? "es-CO" : "en", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(TOTAL);
+
+  return (
+    <section ref={section} className={`mundo ${css.mundo} ${barlow.variable}`} data-mundo="taller" aria-labelledby="taller-titulo" onPointerMove={lean}>
+      <span id="taller" className="ancla" />
+      <div ref={stage} className={`escena ${css.escena}`}>
+        <div className={css.placa}>
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
+          <h2 id="taller-titulo" className="solo-lector">{taller.title}</h2>
+          <div ref={bolts} className={css.tornillos} aria-hidden="true"><span /><span /></div>
+
+          <label className={css.invita} htmlFor="taller-placa">{taller.plate}</label>
+          <div className={css.letras} data-escribe={caret >= 0 || undefined}>
+            <div ref={places} className={css.puestos} aria-hidden="true">
+              {Array.from({ length: PLACES }, (_, i) => <span key={i} data-sigue={i === caret || undefined}>{flat && plate[i]}</span>)}
+            </div>
+            <input
+              id="taller-placa"
+              type="text"
+              defaultValue={FIRST_PLATE}
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              onFocus={(event) => start(event.currentTarget)}
+              onInput={write}
+              onKeyDown={finish}
+              onBlur={(event) => leave(event.currentTarget)}
+            />
+          </div>
+
+          <button ref={line} type="button" className={css.renglon} aria-label={taller.next} onClick={() => setStep((step + 1) % steps.length)}>
+            {flat && steps[step].line}
+          </button>
+          <p className={css.frase} aria-live="polite">
+            <span className="solo-lector">{steps[step].line}. </span>
+            {fill(steps[step].says, { plate: spaced(plate || FIRST_PLATE), total })}{" "}
+            <a href={links.taller} target="_blank" rel="noreferrer">{taller.code}</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
