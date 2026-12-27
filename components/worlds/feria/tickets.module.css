@@ -1,0 +1,129 @@
+.taco {
+  --alto: 9.6rem;
+  width: min(20rem, 84vw);
+}
+
+.taco ol {
+  position: relative;
+  height: calc(var(--alto) + 2.2rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.boleta {
+  --papel: #ffd36b;
+  --muesca: radial-gradient(circle 0.62rem at 2.9rem 0, #0000 97%, #000) top, radial-gradient(circle 0.62rem at 2.9rem 100%, #0000 97%, #000) bottom;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: calc(10 - var(--puesto));
+  display: grid;
+  grid-template-columns: 2.9rem 1fr;
+  height: var(--alto);
+  background: var(--papel);
+  color: #2a0d0f;
+  mask: var(--muesca);
+  mask-size: 100% 51%;
+  mask-repeat: no-repeat;
+  transform: translate(calc(var(--dx, 0px) + var(--puesto) * 0.16rem), calc(var(--dy, 0px) + var(--puesto) * 0.52rem)) rotate(calc(var(--dx, 0px) / 1px * 0.05deg + (var(--puesto) - 1) * 1.3deg));
+  transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+  user-select: none;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.boleta:active {
+  transition: none;
+  cursor: grabbing;
+}
+
+.boleta[data-color="1"] { --papel: #ff8f7a; }
+.boleta[data-color="2"] { --papel: #a9e3c4; }
+.boleta[data-color="3"] { --papel: #ffb6cf; }
+.boleta[data-color="4"] { --papel: #f7efe2; }
+
+.boleta[data-cae] {
+  animation: cae 0.62s cubic-bezier(0.5, 0, 0.9, 0.7) forwards;
+}
+
+@keyframes cae {
+  0% { transform: translate(calc(var(--tiro-x) * 0.6), calc(var(--tiro-y) * 0.6)) rotate(4deg); }
+  25% { transform: translate(var(--tiro-x), calc(var(--tiro-y) - 1.4rem)) rotate(9deg); }
+  100% { transform: translate(calc(var(--tiro-x) * 2.2), 78svh) rotate(64deg); }
+}
+
+.talon {
+  display: grid;
+  place-items: center;
+  border-right: 2px dashed rgb(42 13 15 / 0.55);
+  font: 600 0.95rem / 1 var(--font-antonio), sans-serif;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+}
+
+.boleta div {
+  padding: 0.85rem 1rem 0.8rem 1.1rem;
+}
+
+.boleta h3 {
+  margin: 0 0 0.3rem;
+  font: 700 1.55rem / 1.05 var(--font-antonio), sans-serif;
+  text-transform: uppercase;
+}
+
+.boleta p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.32;
+}
+
+.taco > button {
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ffe3ae;
+  font: italic 600 1.25rem / 1 var(--font-cormorant), serif;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+@media (max-width: 700px) {
+  .taco {
+    --alto: 7.7rem;
+    width: 87vw;
+  }
+
+  .boleta div {
+    padding: 0.55rem 0.8rem 0.5rem 0.9rem;
+  }
+
+  .boleta h3 {
+    font-size: 1.3rem;
+  }
+
+  .boleta p {
+    font-size: 0.86rem;
+  }
+
+  .taco > button {
+    margin-top: 0;
+  }
+}
+
+/* A tap on the ticket does the same: on short phones the button gives its place to the picture. */
+@media (max-width: 700px) and (max-height: 700px) {
+  .taco > button:not(:focus-visible) {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boleta[data-cae] {
+    animation: none;
+    opacity: 0;
+  }
+}

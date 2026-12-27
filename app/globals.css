@@ -23,6 +23,24 @@ html {
   text-size-adjust: 100%;
 }
 
+/*
+ * The page is scrolled with the rail (components/shell/Rail.tsx), which is part of
+ * the design. Boxes that scroll on their own keep a thin bar in their own ink.
+ */
+@media (min-width: 821px) and (not (pointer: coarse)) {
+  :root {
+    --margen: clamp(3.4rem, 4vw, 4.2rem);
+  }
+
+  html {
+    scrollbar-width: none;
+  }
+}
+
+* {
+  scrollbar-color: color-mix(in srgb, currentColor 55%, transparent) transparent;
+}
+
 body {
   margin: 0;
   line-height: 1.45;

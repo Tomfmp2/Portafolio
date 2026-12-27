@@ -57,6 +57,8 @@ export default function Air() {
   const [word, setWord] = useState<{ rows: string[][]; fit: typeof NAME_FIT } | null>(null);
   const [report, setReport] = useState<InflationReport | null>(null);
   const [guest, setGuest] = useState("");
+  /** Counts the graphics contexts used so far: a new one is built from scratch when the old is lost. */
+  const [take, setTake] = useState(0);
 
   const rows = (word?.rows ?? air.name).map((row) => row.map((piece) => piece.toUpperCase()));
   const fit = word?.fit ?? NAME_FIT;
@@ -78,7 +80,11 @@ export default function Air() {
     let made: Balloons | null = null;
     const family = getComputedStyle(heading).fontFamily;
     const fitScreen = () => made?.resize(letters(), box.clientWidth, box.clientHeight, Math.min(2, devicePixelRatio));
-    const lost = () => setInflated(false);
+    const lost = (event: Event) => {
+      event.preventDefault();
+      setInflated(false);
+    };
+    const restored = () => setTake((count) => count + 1);
 
     // Only the real family: its metric fallback points to a local font that may not exist.
     document.fonts.load(`${WEIGHT} 100px ${family.split(",")[0]}`).then(async () => {
@@ -100,14 +106,16 @@ export default function Air() {
     const observer = new ResizeObserver(fitScreen);
     observer.observe(box);
     surface.addEventListener("webglcontextlost", lost);
+    surface.addEventListener("webglcontextrestored", restored);
     return () => {
       alive = false;
       observer.disconnect();
       surface.removeEventListener("webglcontextlost", lost);
+      surface.removeEventListener("webglcontextrestored", restored);
       toy.current = null;
       made?.dispose();
     };
-  }, [still]);
+  }, [still, take]);
 
   // New letters are printed by React first, so the balloons read their place from the layout.
   useLayoutEffect(() => {
@@ -206,6 +214,7 @@ export default function Air() {
         </h1>
 
         <canvas
+          key={`${still}-${take}`}
           ref={canvas}
           className={css.lienzo}
           data-inflado={inflated || undefined}

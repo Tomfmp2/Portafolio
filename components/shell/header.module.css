@@ -38,64 +38,6 @@
   text-decoration: none;
 }
 
-.formas ul {
-  display: flex;
-  gap: 0.1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.formas a {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  color: inherit;
-}
-
-.formas svg {
-  width: 1.3rem;
-  fill: currentColor;
-  opacity: 0.5;
-  transition: transform 0.45s var(--suave), opacity 0.2s;
-}
-
-.formas a:hover svg,
-.formas a:focus-visible svg {
-  opacity: 1;
-  transform: scale(1.25) rotate(-8deg);
-}
-
-.formas a[aria-current] svg {
-  opacity: 1;
-  transform: scale(1.35);
-}
-
-.formas span {
-  position: absolute;
-  top: calc(100% - 0.15rem);
-  left: 50%;
-  padding: 0.3rem 0.6rem;
-  border-radius: 0.3rem;
-  background: var(--tinta);
-  color: #fff;
-  font-size: 0.8rem;
-  font-weight: 600;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, -0.4rem) scale(0.9);
-  transition: opacity 0.15s, transform 0.3s var(--suave);
-}
-
-.formas a:hover span,
-.formas a:focus-visible span {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
 .abrir,
 .idioma {
   display: inline-flex;
@@ -190,11 +132,7 @@
   font-weight: 650;
 }
 
-@media (max-width: 820px) {
-  .formas {
-    display: none;
-  }
-
+@media (max-width: 820px), (pointer: coarse) {
   .abrir {
     display: inline-flex;
   }

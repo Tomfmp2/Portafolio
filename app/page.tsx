@@ -3,6 +3,7 @@
 import { useLanguage } from "@/hooks/use-language";
 import Header from "@/components/shell/Header";
 import Air from "@/components/worlds/air/Air";
+import Feria from "@/components/worlds/feria/Feria";
 
 export default function Home() {
   const { t } = useLanguage();
@@ -12,6 +13,7 @@ export default function Home() {
       <Header />
       <main id="contenido">
         <Air />
+        <Feria />
       </main>
     </>
   );

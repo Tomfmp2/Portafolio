@@ -8,6 +8,8 @@
  * no model is ever downloaded.
  */
 
+import { signedDistance } from "@/lib/distance-field";
+
 export interface GlyphMask {
   /** Coverage of the glyph, one byte per pixel. */
   alpha: Uint8Array;
@@ -28,7 +30,6 @@ export interface InflatedGlyph {
   discs: Float32Array;
 }
 
-const FAR = 1e20;
 /** How deep a stroke is compared with its width: 0.72 would be a perfect tube. */
 const DEPTH = 0.66;
 const SOR_WEIGHT = 1.88;
@@ -36,57 +37,6 @@ const SOR_SWEEPS = 90;
 /** Rings between the inner mesh and the rim, as a fraction of the way in. */
 const RINGS = [0.62, 0.32, 0.12, 0.025, 0];
 const MAX_DISCS = 9;
-
-/** Exact 1D squared distance transform (Felzenszwalb and Huttenlocher). */
-function distance1D(grid: Float64Array, offset: number, stride: number, length: number, f: Float64Array, v: Uint16Array, z: Float64Array) {
-  v[0] = 0;
-  z[0] = -FAR;
-  z[1] = FAR;
-  f[0] = grid[offset];
-  for (let q = 1, k = 0; q < length; q++) {
-    f[q] = grid[offset + q * stride];
-    let s: number;
-    do {
-      const r = v[k];
-      s = (f[q] - f[r] + q * q - r * r) / (q - r) / 2;
-    } while (s <= z[k] && --k > -1);
-    k++;
-    v[k] = q;
-    z[k] = s;
-    z[k + 1] = FAR;
-  }
-  for (let q = 0, k = 0; q < length; q++) {
-    while (z[k + 1] < q) k++;
-    const r = v[k];
-    grid[offset + q * stride] = f[r] + (q - r) * (q - r);
-  }
-}
-
-function distance2D(grid: Float64Array, width: number, height: number) {
-  const size = Math.max(width, height);
-  const f = new Float64Array(size);
-  const v = new Uint16Array(size);
-  const z = new Float64Array(size + 1);
-  for (let x = 0; x < width; x++) distance1D(grid, x, width, height, f, v, z);
-  for (let y = 0; y < height; y++) distance1D(grid, y * width, 1, width, f, v, z);
-}
-
-/** Signed distance to the outline in pixels, positive inside. */
-function signedDistance({ alpha, width, height }: GlyphMask) {
-  const outside = new Float64Array(width * height);
-  const inside = new Float64Array(width * height);
-  for (let i = 0; i < alpha.length; i++) {
-    const a = alpha[i] / 255;
-    const d = 0.5 - a;
-    outside[i] = a === 0 ? FAR : d > 0 ? d * d : 0;
-    inside[i] = a === 1 ? FAR : d < 0 ? d * d : 0;
-  }
-  distance2D(outside, width, height);
-  distance2D(inside, width, height);
-  const field = new Float32Array(width * height);
-  for (let i = 0; i < field.length; i++) field[i] = Math.sqrt(inside[i]) - Math.sqrt(outside[i]);
-  return field;
-}
 
 /** Solves ∇²u = -4 inside the glyph with u = 0 exactly on the (sub-pixel) outline. */
 function solvePressure(distance: Float32Array, width: number, height: number) {
@@ -191,7 +141,7 @@ function coverWithDiscs(distance: Float32Array, width: number, height: number) {
 
 export function inflate(mask: GlyphMask): InflatedGlyph {
   const { width, height, em, step } = mask;
-  const distance = signedDistance(mask);
+  const distance = signedDistance(mask.alpha, width, height);
   const u = solvePressure(distance, width, height);
   extendOutside(u, distance, width, height);
   const slope = gradients(u, width, height, 3);
