@@ -225,13 +225,20 @@ export class Balloons {
     return true;
   }
 
-  release() {
+  /** Whether there is a letter there. */
+  over(x: number, y: number) {
+    return this.bodies.at(x, y) !== null;
+  }
+
+  /** Returns what has been done with the letter that was held. */
+  release(): "dragged" | "pumped" | "tapped" | null {
     const { press } = this;
     this.bodies.holds.clear();
     this.press = null;
-    if (!press) return;
+    if (!press) return null;
     const { letter } = press;
-    if (letter.puff > PUMP_LIMIT * 0.3 && !press.dragging) {
+    const pumped = letter.puff > PUMP_LIMIT * 0.3 && !press.dragging;
+    if (pumped) {
       letter.escape = 1.5;
       letter.body.spin += letter.phase % 2 ? 5 : -5;
     } else if (!press.dragging) {
@@ -241,6 +248,7 @@ export class Balloons {
       letter.air.speed -= 5;
     }
     this.wake();
+    return press.dragging ? "dragged" : pumped ? "pumped" : "tapped";
   }
 
   leavePointer() {

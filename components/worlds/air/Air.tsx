@@ -6,6 +6,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { useTravel } from "@/hooks/use-travel";
 import { Balloons, type InflationReport } from "@/lib/air/balloons";
 import type { Colour } from "@/lib/air/renderer";
+import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
 import css from "./air.module.css";
 
@@ -15,8 +16,8 @@ const MAX_LETTERS = 14;
 const HOLD_MS = 170;
 /** Widest row of the name, in em, set in two rows and in four. Measured so the first paint is already right. */
 const NAME_FIT = { wide: 4.01, tall: 2.21 };
-/** Screens of scroll in which the letters float away. */
-const FLIGHT = 1.15;
+/** Screens of scroll in which the letters float away: the last one goes when nothing is left of the wall. */
+const FLIGHT = { from: 0.3, to: PACE.aire.stays + PACE.ocap.opens };
 
 const rgb = (hex: string): Colour => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as unknown as Colour;
 const PAINTS = ["#c4122f", "#0f7a4f", "#1f45ff", "#ffb800", "#ff8fb8", "#f2f2f2"].map(rgb);
@@ -53,6 +54,9 @@ export default function Air() {
   const touched = useRef(0);
   const [inflated, setInflated] = useState(false);
   const [loose, setLoose] = useState(false);
+  /** Whether the pointer is over a letter, and how many of the things that can be done with one are known. */
+  const [over, setOver] = useState(true);
+  const [learnt, setLearnt] = useState(0);
   const [draft, setDraft] = useState("");
   const [word, setWord] = useState<{ rows: string[][]; fit: typeof NAME_FIT } | null>(null);
   const [report, setReport] = useState<InflationReport | null>(null);
@@ -135,12 +139,12 @@ export default function Air() {
 
   const last = useRef(0);
   useTravel(section, (screens, visible) => {
-    const progress = Math.min(1, Math.max(0, screens / FLIGHT));
+    const progress = Math.min(1, Math.max(0, (screens - FLIGHT.from) / (FLIGHT.to - FLIGHT.from)));
     toy.current?.show(visible && progress < 1);
     toy.current?.leave(progress);
     const jump = screens - last.current;
     last.current = screens;
-    if (progress > 0 && progress < 1 && Math.abs(jump) < 0.5) toy.current?.shake(0, -jump * 900);
+    if (visible && progress < 1 && Math.abs(jump) < 0.5) toy.current?.shake(0, -jump * 900);
   });
 
   // Phones that share their tilt without asking for permission let gravity follow the hand.
@@ -171,7 +175,9 @@ export default function Air() {
   };
   const release = () => {
     touched.current = 0;
-    toy.current?.release();
+    const done = toy.current?.release();
+    if (done === "dragged") setLearnt((known) => Math.max(known, 1));
+    if (done === "pumped") setLearnt(air.hand.length);
   };
 
   const submit = (event: FormEvent) => {
@@ -190,12 +196,15 @@ export default function Air() {
   const size = { "--ancho": fit.wide, "--filas": rows.length, "--ancho-alto": fit.tall, "--filas-alto": rows.flat().length } as CSSProperties;
 
   return (
-    <section ref={section} className={`mundo ${css.mundo}`} data-mundo="aire" aria-labelledby="nombre">
+    <section ref={section} className={`mundo ${css.mundo}`} style={paceOf("aire")} data-mundo="aire" aria-labelledby="nombre">
       <span id="aire" className="ancla" />
       <div
         ref={stage}
         className={`escena ${css.escena}`}
-        onPointerMove={(event) => toy.current?.move(...at(event))}
+        onPointerMove={(event) => {
+          toy.current?.move(...at(event));
+          if (event.pointerType === "mouse") setOver(toy.current?.over(...at(event)) ?? false);
+        }}
         onPointerLeave={() => toy.current?.leavePointer()}
       >
         <h1 id="nombre" className={css.nombre} style={size} data-inflado={inflated || undefined}>
@@ -218,6 +227,8 @@ export default function Air() {
           ref={canvas}
           className={css.lienzo}
           data-inflado={inflated || undefined}
+          data-letra={over || undefined}
+          data-mano={inflated && over && !still ? air.hand[learnt] : undefined}
           aria-hidden="true"
           onPointerDown={(event) => {
             if (!toy.current?.grab(...at(event))) return;
@@ -238,7 +249,7 @@ export default function Air() {
             </div>
           </form>
           <div className={css.ficha}>
-            {report && <p>{fill(air.report, { letters: report.letters, ms: Math.round(report.milliseconds) })} {!still && air.hint}</p>}
+            {report && <p>{fill(air.report, { letters: report.letters, ms: Math.round(report.milliseconds) })}</p>}
             {inflated && !still && <button type="button" aria-pressed={loose} onClick={toggleLoose}>{loose ? air.tidy : air.loose}</button>}
             {word && <button type="button" onClick={reset}>{air.reset}</button>}
           </div>

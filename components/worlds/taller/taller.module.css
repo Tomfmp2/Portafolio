@@ -1,5 +1,4 @@
 .mundo {
-  --largo: 290svh;
   /* Width of each letter: they are twice as tall. */
   --letra: min((100vw - 2 * var(--margen)) / 6.35, 24.5svh);
   --hueco: calc(var(--letra) * 0.35);
@@ -223,7 +222,7 @@
     .placa {
       animation: estampa linear both;
       animation-timeline: --mundo;
-      animation-range: contain 40svh contain 56svh;
+      animation-range: contain calc(var(--entrada) * 0.53) contain calc(var(--entrada) * 0.75);
     }
   }
 }

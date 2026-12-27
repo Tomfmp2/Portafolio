@@ -1,6 +1,7 @@
 "use client";
 
 import { useLanguage } from "@/hooks/use-language";
+import Hand from "@/components/shell/Hand";
 import Header from "@/components/shell/Header";
 import Air from "@/components/worlds/air/Air";
 import Api from "@/components/worlds/api/Api";
@@ -25,6 +26,7 @@ export default function Home() {
         <Trayectoria />
         <Contacto />
       </main>
+      <Hand />
     </>
   );
 }

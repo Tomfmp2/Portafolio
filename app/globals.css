@@ -6,9 +6,6 @@
   --naranja: #ff5a1f;
   --margen: clamp(1.1rem, 3.4vw, 3.25rem);
   --suave: cubic-bezier(0.22, 1, 0.36, 1);
-  /* How much scroll a world takes to cover the previous one, which waits for it at its end for that long: --salida. */
-  --entrada: 75svh;
-  --salida: 75svh;
 }
 
 @theme inline {
@@ -97,12 +94,12 @@ summary {
  * Every world is a tall section whose stage stays pinned while it is visited.
  * The next one starts before this one ends: for the length of --entrada both
  * stages are pinned and the new one covers the old with a shape of its own.
+ * All the lengths come from lib/pace.ts.
  * Browsers without scroll timelines, and visitors who asked for less motion,
  * get the same worlds one below the other.
  */
 .mundo {
   position: relative;
-  --largo: 0svh;
   height: 100svh;
 }
 

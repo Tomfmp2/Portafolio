@@ -12,6 +12,7 @@ import { BLANK, facesOf, paperOf, plateFaces } from "@/lib/api/faces";
 import { Reel, type Face } from "@/lib/api/reel";
 import { links } from "@/lib/content";
 import { buySeat, readCabin, type Answer } from "@/lib/flight/client";
+import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
 import css from "./api.module.css";
 
@@ -33,11 +34,14 @@ const ease = (x: number) => {
 
 type Question = "cabin" | "buy" | "race" | "missing";
 /** What the scroll asks by itself, and after how many screens. */
-const VISIT: { at: number; question: Question }[] = [{ at: 0.7, question: "cabin" }, { at: 1.35, question: "buy" }, { at: 1.95, question: "race" }];
+const VISIT: { at: number; question: Question }[] = [{ at: 0.7, question: "cabin" }, { at: 1.85, question: "buy" }, { at: 2.95, question: "race" }];
+
+/** How much they give in before the next question, in faces: something is about to go off. */
+const STRAIN = 0.075;
 
 /** Screens after which the drums stop on the digits of the plate that comes next, and those in which they get to it. */
-const PLATED = 2.42;
-const LEAVES = { from: 2.75, to: 3.22 };
+const PLATED = PACE.api.stays - 0.35;
+const LEAVES = { from: PACE.api.stays, to: PACE.api.stays + PACE.taller.opens * 0.63 };
 /** Height of a capital of the plate, for each unit of width of its place: the same as LETTER in lib/taller/plate.ts. */
 const CAPITAL = 184 / 96;
 
@@ -74,6 +78,7 @@ export default function Api() {
   const [next, setNext] = useState("");
   const [plated, setPlated] = useState(false);
   const [wait, setWait] = useState(0);
+  const [bought, setBought] = useState(false);
 
   const [reels] = useState(() => Array.from({ length: DRUMS }, () => new Reel(BLANK)));
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
@@ -139,7 +144,15 @@ export default function Api() {
       const toggled = ++state.toggled;
       setTimeout(() => toggled === state.toggled && land(), MIN_SPIN_MS);
     }
-    if (!visible || state.played || state.spinning || state.plated) return;
+    if (!visible || state.spinning || state.plated) return;
+    if (timeline) {
+      const last = state.played ? undefined : VISIT.findLast(({ at }) => screens >= at);
+      const coming = (state.played ? undefined : VISIT.find(({ at }) => screens < at)?.at) ?? PLATED;
+      const from = last?.at ?? VISIT[0].at;
+      const strain = STRAIN * Math.min(1, Math.max(0, (screens - from) / (coming - from))) ** 4;
+      reels.forEach((reel) => reel.hold(strain));
+    }
+    if (state.played) return;
     const steps = timeline ? VISIT.filter(({ at }) => screens >= at).length : 1;
     if (steps <= state.visited) return;
     state.visited++;
@@ -213,6 +226,7 @@ export default function Api() {
 
   const play = (question: Question, seat?: string) => {
     scene.current.played = true;
+    if (question === "buy") setBought(true);
     ask(question, seat);
   };
 
@@ -243,7 +257,7 @@ export default function Api() {
   const shown = reply && labelsOf(reply);
 
   return (
-    <section ref={section} className={`mundo ${css.mundo} ${anybody.variable}`} data-mundo="api" aria-labelledby="api-titulo">
+    <section ref={section} className={`mundo ${css.mundo} ${anybody.variable}`} style={paceOf("api")} data-mundo="api" aria-labelledby="api-titulo">
       <span id="api" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`} data-placa-lista={plated || undefined}>
         <div className={css.tambor} style={{ backgroundColor: paperOf(reply?.status ?? 200) }}>
@@ -255,6 +269,7 @@ export default function Api() {
             type="button"
             className={css.numero}
             aria-label={fill(api.buy, { seat: next })}
+            data-mano={next && !bought && !plated ? fill(api.buy, { seat: next }) : undefined}
             onClick={() => (next ? play("buy", next) : play("cabin"))}
             onPointerMove={(event) => pull(event, event.buttons > 0)}
             onPointerDown={(event) => pull(event, true)}

@@ -9,6 +9,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
+import { PACE, paceOf } from "@/lib/pace";
 import { DAWN, Drive, TOWARDS_SUN, closestStop, gapAt, screensOf } from "@/lib/trayectoria/drive";
 import { Road, type Stage } from "@/lib/trayectoria/road";
 import { STOPS, bendAt, headingAt, lengthFor, marksFrom } from "@/lib/trayectoria/route";
@@ -19,8 +20,8 @@ import css from "./trayectoria.module.css";
 const overpass = Overpass({ subsets: ["latin"], variable: "--font-overpass", preload: false });
 
 const MAX_PIXELS = 1_900_000;
-/** Screens that the start takes: the same as --entrada. */
-const START = 0.75;
+/** Screens that the start takes. */
+const START = PACE.trayectoria.opens;
 /** How far to the sides the pointer steers, in metres. */
 const STEER = 0.9;
 /** Part of the start in which the plate stops being the real one. */
@@ -183,7 +184,7 @@ export default function Trayectoria() {
   };
 
   return (
-    <section ref={section} className={`mundo ${css.mundo} ${overpass.variable}`} data-mundo="trayectoria" aria-labelledby="trayectoria-titulo" onPointerMove={steer}>
+    <section ref={section} className={`mundo ${css.mundo} ${overpass.variable}`} style={paceOf("trayectoria")} data-mundo="trayectoria" aria-labelledby="trayectoria-titulo" onPointerMove={steer}>
       <span id="trayectoria" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
         <div className={css.noche} data-lista={painted || undefined}>
@@ -194,6 +195,7 @@ export default function Trayectoria() {
             type="button"
             className={css.luces}
             aria-label={trayectoria.lights}
+            data-mano={tried || flat || !arrived ? undefined : trayectoria.lights}
             onPointerDown={() => lights(true)}
             onPointerUp={() => lights(false)}
             onPointerLeave={() => lights(false)}
@@ -208,7 +210,6 @@ export default function Trayectoria() {
               <li key={STOPS[i].name} data-aqui={(arrived && i === stop) || undefined} onFocus={follow(i)}>
                 <span className="solo-lector">{STOPS[i].year}, {STOPS[i].name}. </span>
                 <Phrase of={says} />
-                {i === 0 && !tried && !flat && <small>{trayectoria.lights}</small>}
               </li>
             ))}
           </ol>

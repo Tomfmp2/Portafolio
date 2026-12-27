@@ -1,7 +1,4 @@
 .mundo {
-  --largo: 375svh;
-  /* The way to the sun: the same as TOWARDS_SUN in lib/trayectoria/drive.ts, and as --entrada in the last world. */
-  --salida: 170svh;
   /* The trip follows the scroll even where the worlds do not cover one another. */
   min-height: calc(100svh + var(--largo));
 }
@@ -89,15 +86,6 @@
   text-underline-offset: 0.3em;
 }
 
-.paradas small {
-  display: block;
-  margin-top: 0.7em;
-  font-size: max(0.45em, 1rem);
-  font-weight: 500;
-  letter-spacing: 0;
-  opacity: 0.72;
-}
-
 @media (max-aspect-ratio: 1/1) {
   .paradas {
     top: 4.1rem;
@@ -136,7 +124,7 @@
     .noche {
       animation: aparece linear backwards, anochece linear backwards;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain 1svh, contain 58svh contain 70svh;
+      animation-range: contain 0svh contain 1svh, contain calc(var(--entrada) * 0.77) contain calc(var(--entrada) * 0.93);
     }
   }
 }

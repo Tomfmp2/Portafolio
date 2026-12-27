@@ -1,5 +1,4 @@
 .mundo {
-  --largo: 275svh;
   /* The three columns of the stage: the drums, their labels and the last row share them. */
   --hueco: 1.4rem;
 }
@@ -181,7 +180,7 @@
       --dos: calc(var(--margen) + (100vw - 2 * var(--margen)) * 2 / 3);
       animation: rueda linear backwards;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain 75svh;
+      animation-range: contain 0svh contain var(--entrada);
     }
   }
 }

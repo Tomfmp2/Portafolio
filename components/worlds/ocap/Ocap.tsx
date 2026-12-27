@@ -9,8 +9,9 @@ import { useLanguage } from "@/hooks/use-language";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
-import { evening } from "@/lib/ocap/evening";
+import { evening, sunAt } from "@/lib/ocap/evening";
 import { Wall } from "@/lib/ocap/wall";
+import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
 import css from "./ocap.module.css";
 
@@ -28,19 +29,29 @@ const ORB_FLOOR = 0.62;
 const SLOW_FRAME = 19;
 const LEAST_DETAIL = 0.4;
 /** Screens in which the film of the last world comes off the wall. */
-const PEELING = 0.75;
-/** Screens of scroll at which the afternoon starts and the night has come. */
-const EVENING = { from: 0.85, to: 1.6 };
+const PEELING = PACE.ocap.opens;
+/** Hour of the day after so many screens. The afternoon goes by slowly, and then it gets dark. */
+const DAY: [screens: number, hour: number][] = [[PEELING, 0], [2.1, 0.24], [3, 1]];
 /** When the next world is about to open from the orb, it goes to wait in the middle. */
-const FAREWELL = { at: 2.2, y: 0.62 };
+const FAREWELL = { at: PACE.ocap.stays - 0.2, y: 0.62 };
 /** Screens after which the next world is opening: once the orb is waiting for it, the wall is not drawn again. */
-const COVERED = 2.42;
+const COVERED = PACE.ocap.stays + 0.02;
 const THINKING_MS = 1300;
 const LETTER_MS = 22;
 /** The word takes this share of the width, in one row and in two. */
 const FIT = { wide: 0.94, tall: 0.9 };
 
+/** How far the pointer has to travel, in heights of the stage, for the visitor to know that the light goes with it. */
+const TRIED = 1.6;
+
 type Turn = { question: string; reply: string; source?: string; person?: boolean };
+
+function hourAt(screens: number) {
+  const next = DAY.findIndex(([at]) => screens < at);
+  if (next <= 0) return next ? 1 : 0;
+  const [[from, before], [to, after]] = [DAY[next - 1], DAY[next]];
+  return before + ((after - before) * (screens - from)) / (to - from);
+}
 
 /** Paints the word as large as it fits: in one row, or in two on a tall screen. */
 function paintWord(pen: CanvasRenderingContext2D, width: number, height: number, family: string) {
@@ -75,10 +86,11 @@ export default function Ocap() {
   const [example, setExample] = useState(0);
   const [turn, setTurn] = useState<Turn | null>(null);
   const [said, setSaid] = useState(0);
+  const [known, setKnown] = useState({ day: false, night: false });
   useDarkWorld("ocap", night);
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ hour: 0, peel: 1, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, thinking: false, person: false });
+  const scene = useRef({ hour: 0, peel: 1, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, travelled: { day: 0, night: 0 }, thinking: false, person: false });
 
   useEffect(() => {
     scene.current.person = !!turn?.person;
@@ -86,7 +98,7 @@ export default function Ocap() {
 
   useTravel(section, (screens, visible) => {
     const timeline = !still && CSS.supports("animation-timeline: view()");
-    const hour = timeline ? Math.min(1, Math.max(0, (screens - EVENING.from) / (EVENING.to - EVENING.from))) : 1;
+    const hour = timeline ? hourAt(screens) : 1;
     scene.current.hour = hour;
     scene.current.peel = timeline ? Math.min(1, Math.max(0, screens / PEELING)) : 1;
     scene.current.leaving = timeline && screens > FAREWELL.at;
@@ -110,6 +122,7 @@ export default function Ocap() {
     let last = 0;
     let pace = 1000 / 60;
     const orb = { x: 0, y: 0.4 };
+    let byHand: ReturnType<typeof sunAt> = null;
 
     const build = () => {
       const { clientWidth: width, clientHeight: height } = box;
@@ -129,7 +142,7 @@ export default function Ocap() {
         return;
       }
       if (!visible) return;
-      const light = evening(hour);
+      const light = evening(hour, byHand = sunAt(pointer, box.clientWidth / box.clientHeight, byHand));
       const seconds = now / 1000;
       const aspect = box.clientWidth / box.clientHeight;
       // It wanders along the word by itself, and follows the visitor for a while after they move.
@@ -144,7 +157,7 @@ export default function Ocap() {
       power += (wanted - power) * (still ? 1 : 0.12);
       // By day nothing moves, so the last frame is still good.
       const filmed = peel < 1;
-      const state = `${hour.toFixed(4)} ${power < 0.004 ? 0 : now} ${filmed}`;
+      const state = `${hour.toFixed(4)} ${light.sun.map((part) => part.toFixed(3))} ${power < 0.004 ? 0 : now} ${filmed}`;
       if (state === drawn) {
         if (peel !== peeled) wall.peel(peel);
         peeled = peel;
@@ -219,20 +232,25 @@ export default function Ocap() {
   const follow = (event: PointerEvent) => {
     const box = stage.current?.getBoundingClientRect();
     if (!box || still) return;
-    scene.current.pointer = { x: (event.clientX - box.left) / box.height, y: (event.clientY - box.top) / box.height };
-    scene.current.touched = performance.now();
+    const state = scene.current;
+    const before = state.pointer;
+    const pointer = state.pointer = { x: (event.clientX - box.left) / box.height, y: (event.clientY - box.top) / box.height };
+    state.touched = performance.now();
+    const time = night ? "night" : "day";
+    if (before) state.travelled[time] += Math.hypot(pointer.x - before.x, pointer.y - before.y);
+    if (state.travelled[time] > TRIED && !known[time]) setKnown({ ...known, [time]: true });
   };
 
   const finished = turn && said >= turn.reply.length;
   return (
-    <section ref={section} className={`mundo ${css.mundo} ${plex.variable}`} data-mundo="ocap" aria-labelledby="ocap-titulo">
+    <section ref={section} className={`mundo ${plex.variable}`} style={paceOf("ocap")} data-mundo="ocap" aria-labelledby="ocap-titulo">
       <span id="ocap" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`} data-noche={night || undefined} data-plana={flat || undefined} onPointerMove={follow} onPointerDown={follow}>
-        <div className={css.muro}>
+        <div className={css.muro} data-mano={flat || still || known[night ? "night" : "day"] ? undefined : ocap.hand[night ? "night" : "day"]}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={cast || undefined} />
           <h2 id="ocap-titulo" className={flat ? css.plano : "solo-lector"}>{ocap.title}</h2>
 
-          <div className={css.pie}>
+          <div className={css.pie} data-mano="">
             <p className={css.frase}>{ocap.intro}</p>
             <form className={css.agente} onSubmit={submit} inert={!night}>
               <div role="status">

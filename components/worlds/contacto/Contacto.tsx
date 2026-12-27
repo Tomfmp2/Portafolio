@@ -11,6 +11,7 @@ import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
 import { PASS, STAY, Sand, type Point, type Rect } from "@/lib/contacto/sand";
+import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
 import css from "./contacto.module.css";
 
@@ -37,8 +38,8 @@ const LIGHT_FROM = -2.45;
 const ABOVE = { tall: 2.4, near: 0.3 };
 const HERE = { tall: 0.5, near: 1 };
 /** Screens in which it comes closer, and after which the word is written. */
-const LANDING = { from: 1.1, to: 1.72 };
-const ARRIVES = 1.55;
+const LANDING = { from: PACE.contacto.opens * 0.65, to: PACE.contacto.opens };
+const ARRIVES = PACE.contacto.opens * 0.91;
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 
@@ -58,6 +59,7 @@ export default function Contacto() {
   const [flat, setFlat] = useState(false);
   const [painted, setPainted] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [drawn, setDrawn] = useState(false);
 
   const word = status === "sent" && sent ? fill(contacto.thanks, { name: sent.name.split(" ")[0].slice(0, 14) }) : contacto.word;
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
@@ -207,6 +209,7 @@ export default function Contacto() {
       state.finger = null;
       return;
     }
+    if (pressed && state.finger && !drawn) setDrawn(true);
     if (type === "pointerdown" || state.finger) state.strokes.push({ from: state.finger ?? to, to, half: pressed ? HALF.press : HALF.hover });
     state.finger = to;
   };
@@ -249,15 +252,15 @@ export default function Contacto() {
   );
 
   return (
-    <section ref={section} className={`mundo ${css.mundo} ${playwrite.variable}`} data-mundo="contacto" aria-labelledby="contacto-titulo" onPointerDown={touch} onPointerMove={touch} onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
+    <section ref={section} className={`mundo ${playwrite.variable}`} style={paceOf("contacto")} data-mundo="contacto" aria-labelledby="contacto-titulo" onPointerDown={touch} onPointerMove={touch} onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
       <span id="contacto" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
-        <div className={css.arena}>
+        <div className={css.arena} data-mano={drawn || flat ? undefined : contacto.hand}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
           <h2 id="contacto-titulo" className="solo-lector">{contacto.word}</h2>
           <div ref={place} className={css.palabra} aria-hidden="true">{flat && word}</div>
 
-          <div ref={page} className={css.pagina} data-pagina>
+          <div ref={page} className={css.pagina} data-pagina data-mano="">
             <form onSubmit={submit} noValidate>
               {field("name", copy.hello, (props) => <input type="text" maxLength={100} autoComplete="name" {...props} />)}
               {field("message", copy.about, (props) => <textarea rows={1} maxLength={5000} {...props} />)}

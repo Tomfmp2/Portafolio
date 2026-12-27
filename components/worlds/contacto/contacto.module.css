@@ -1,9 +1,3 @@
-.mundo {
-  --largo: 190svh;
-  /* The last world takes this long to get to the sun: the same as its --salida. */
-  --entrada: 170svh;
-}
-
 .escena {
   color: var(--tinta);
 }
@@ -190,13 +184,13 @@
     .arena {
       animation: posa linear both;
       animation-timeline: --mundo;
-      animation-range: contain 118svh contain 146svh;
+      animation-range: contain calc(var(--entrada) * 0.69) contain calc(var(--entrada) * 0.86);
     }
 
     .pagina {
       animation: posa linear both;
       animation-timeline: --mundo;
-      animation-range: contain 146svh contain 170svh;
+      animation-range: contain calc(var(--entrada) * 0.86) contain var(--entrada);
     }
   }
 }

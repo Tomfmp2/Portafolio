@@ -8,6 +8,7 @@ import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { content, links } from "@/lib/content";
+import { PACE, paceOf } from "@/lib/pace";
 import { TOTAL } from "@/lib/taller/invoice";
 import { Plate, type Box } from "@/lib/taller/plate";
 import { PLACES, Press } from "@/lib/taller/press";
@@ -22,13 +23,15 @@ const FIRST_PLATE = "TOM027";
 /** The digits come already stamped: they are the ones where the drums of the last world stop. */
 const DIGITS_FROM = 3;
 /** Screens after which the order goes on to each of its next states. */
-const STATES_AT = [1.05, 1.35, 1.65, 1.95, 2.25, 2.55];
+const STATES_AT = [1.9, 2.4, 2.9, 3.4, 3.9, 4.4];
+/** Part of its entrance after which the plate is almost in its place, and the letters fall. */
+const IN_PLACE = 0.73;
 /** Everything that can be stamped under the letters, in both languages. */
 const LINES = [...new Set(Object.values(content).flatMap(({ taller }) => taller.steps.map(({ line }) => line)))];
 /** How far the lamps swing with the pointer, and with the scroll where there is none. */
 const SWING = { x: 0.8, y: 0.5, scroll: 0.45 };
-/** The same as --largo, in screens: from there on the plate belongs to the next world, and it is not drawn again. */
-const END = 2.9;
+/** From there on the plate belongs to the next world, and it is not drawn again. */
+const END = PACE.taller.stays;
 
 const normalise = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, PLACES);
 const spaced = (plate: string) => plate.replace(/^([A-Z]{3})(?=.)/, "$1\u00a0");
@@ -51,6 +54,8 @@ export default function Taller() {
   /** Place where the next letter goes, while the visitor is writing. */
   const [caret, setCaret] = useState(-1);
   const [step, setStep] = useState(0);
+  /** What the visitor has already done here. */
+  const [known, setKnown] = useState({ plate: false, line: false });
 
   const [press] = useState(() => new Press());
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
@@ -64,8 +69,7 @@ export default function Taller() {
     const state = scene.current;
     state.visible = visible;
     const timeline = !still && CSS.supports("animation-timeline: view()");
-    // The letters fall when the plate is almost in its place.
-    if (visible && (!timeline || screens > 0.55)) state.arrived = true;
+    if (visible && (!timeline || screens > PACE.taller.opens * IN_PLACE)) state.arrived = true;
     if (!timeline) return;
     state.swing = Math.sin(Math.min(screens, END) * 2.4) * SWING.scroll;
     const reached = STATES_AT.filter((at) => screens >= at).length;
@@ -157,6 +161,7 @@ export default function Taller() {
     if (written.length === PLACES) input.value = written;
     setPlate(written);
     setCaret(written.length);
+    setKnown((before) => ({ ...before, plate: true }));
     // With the plate complete, the keyboard of a phone would only cover it.
     if (written.length === PLACES && matchMedia("(pointer: coarse)").matches) input.blur();
   };
@@ -171,10 +176,14 @@ export default function Taller() {
   };
 
   const { steps } = taller;
+  const advance = () => {
+    setStep((step + 1) % steps.length);
+    setKnown((before) => ({ ...before, line: true }));
+  };
   const total = new Intl.NumberFormat(lang === "es" ? "es-CO" : "en", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(TOTAL);
 
   return (
-    <section ref={section} className={`mundo ${css.mundo} ${barlow.variable}`} data-mundo="taller" aria-labelledby="taller-titulo" onPointerMove={lean}>
+    <section ref={section} className={`mundo ${css.mundo} ${barlow.variable}`} style={paceOf("taller")} data-mundo="taller" aria-labelledby="taller-titulo" onPointerMove={lean}>
       <span id="taller" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
         <div className={css.placa} data-placa={plate}>
@@ -196,6 +205,7 @@ export default function Taller() {
               autoCorrect="off"
               spellCheck={false}
               enterKeyHint="done"
+              data-mano={known.plate ? undefined : taller.plate}
               onFocus={(event) => start(event.currentTarget)}
               onInput={write}
               onKeyDown={finish}
@@ -203,7 +213,7 @@ export default function Taller() {
             />
           </div>
 
-          <button ref={line} type="button" className={css.renglon} aria-label={taller.next} onClick={() => setStep((step + 1) % steps.length)}>
+          <button ref={line} type="button" className={css.renglon} aria-label={taller.next} data-mano={known.line ? undefined : taller.next} onClick={advance}>
             {flat && steps[step].line}
           </button>
           <p className={css.frase} aria-live="polite">

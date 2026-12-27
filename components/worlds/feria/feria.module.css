@@ -1,5 +1,4 @@
 .mundo {
-  --largo: 285svh;
 }
 
 .escena {
@@ -195,7 +194,7 @@
     .cartel {
       animation: ilumina ease-in backwards;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain 75svh;
+      animation-range: contain 0svh contain var(--entrada);
     }
   }
 }

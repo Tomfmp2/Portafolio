@@ -33,6 +33,9 @@ export const STOPS: Stop[] = [
 const NAME = { from: 1, long: 0.95 };
 const YEAR = { from: 2.15, long: 3.4 };
 const APART = 15;
+/** Part of the scroll between two stops in which the car hardly leaves each of them, and of the way that it creeps meanwhile. */
+const REST = 0.15;
+const CREEP = 0.05;
 /** How far the driver sees, in metres. */
 const SIGHT = 110;
 
@@ -53,9 +56,10 @@ export function metresAt(screens: number, at: readonly number[], near: number) {
   if (screens >= at[last]) return (last * APART + (screens - at[last]) * 2.5) * near;
   const leg = at.findIndex((_, i) => screens < at[i + 1]);
   const t = (screens - at[leg]) / (at[leg + 1] - at[leg]);
-  // Slow at both ends, but never quite still: the road always answers to the scroll.
-  const eased = t * t * t * (t * (t * 6 - 15) + 10);
-  return (leg + eased * 0.92 + t * 0.08) * APART * near;
+  // It rests at both ends, but it is never quite still: the road always answers to the scroll.
+  const moving = Math.min(1, Math.max(0, (t - REST) / (1 - 2 * REST)));
+  const eased = moving * moving * moving * (moving * (moving * 6 - 15) + 10);
+  return (leg + eased * (1 - CREEP) + t * CREEP) * APART * near;
 }
 
 /** How much the road bends in the middle of a stretch between two stops. */

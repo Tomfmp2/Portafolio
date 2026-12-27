@@ -1,11 +1,14 @@
+import { PACE } from "@/lib/pace";
 import { metresAt } from "./route";
 
 /** Screens of scroll between the start of the trip and each stop. */
-const STOPS_AT = [0.3, 1, 1.7, 2.4];
+const STOPS_AT = [0.45, 1.75, 3.05, 4.35];
+/** The words of a stop are said so many screens before and after it: there is more time for the first one. */
+const AROUND = { first: 0.55, others: 0.42 };
 /** Dawn starts breaking on the way to what has not happened yet, and the trip ends with the sun out. */
-export const DAWN = { from: 1.75, to: 3 };
-/** Then the road is left behind, and in so many screens there is nothing but sun: the same as --salida in trayectoria.module.css. */
-export const TOWARDS_SUN = 1.7;
+export const DAWN = { from: 3.3, to: PACE.trayectoria.stays - PACE.trayectoria.opens };
+/** Then the road is left behind, and in so many screens there is nothing but sun. */
+export const TOWARDS_SUN = PACE.contacto.opens;
 /** How fast each thing follows what is asked of it, per second. */
 const FOLLOW = { screens: 8, aside: 3.5, lightsOn: 18, lightsOff: 6, brake: 7 };
 /** Speed, in stretches of `near` per second, at which the brakes are off, or the car is going backwards. */
@@ -77,7 +80,7 @@ export class Drive {
 
   /** The stop where the car is, or -1 on the way from one to another. */
   get stop() {
-    return STOPS_AT.findIndex((at, i) => Math.abs(this.screens - at) < (i ? 0.24 : 0.34));
+    return STOPS_AT.findIndex((at, i) => Math.abs(this.screens - at) < (i ? AROUND.others : AROUND.first));
   }
 }
 

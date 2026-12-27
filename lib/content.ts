@@ -51,7 +51,7 @@ const es = {
     loose: "Soltar las letras",
     tidy: "Volver a ordenarlas",
     report: "{letters} letras calculadas en tu equipo en {ms} ms a partir de la tipografía, sin modelos descargados.",
-    hint: "Arrástralas o mantén una pulsada.",
+    hand: ["Arrástrala", "Mantenla pulsada y se infla"],
     greeting: "Hola, {name}",
   },
   feria: {
@@ -65,6 +65,7 @@ const es = {
     title: "OCAP",
     intro: "Mi plataforma de código abierto para que un negocio conteste WhatsApp, Telegram y su web con agentes de IA.",
     code: "Ver el código en GitHub",
+    hand: { day: "Mueve el sol", night: "Mueve la luz" },
     label: "Escríbele al agente de una panadería",
     send: "Enviar",
     answers: [
@@ -118,7 +119,7 @@ const es = {
   },
   trayectoria: {
     title: "Trayectoria",
-    lights: "Mantén pulsada la carretera: luces altas.",
+    lights: "Mantén pulsado: luces altas",
     stops: [
       [
         "Técnico en desarrollo de software. En equipo hice un ",
@@ -136,6 +137,7 @@ const es = {
   },
   contacto: {
     word: "Escríbeme",
+    hand: "Dibuja en la arena",
     thanks: "Gracias, {name}",
     open: "Disponible para roles de desarrollador backend o full-stack y para proyectos por encargo. Remoto, híbrido o presencial.",
     form: {
@@ -190,7 +192,7 @@ const en: Content = {
     loose: "Let the letters go",
     tidy: "Put them back",
     report: "{letters} letters computed on your device in {ms} ms from the typeface alone, with no downloaded models.",
-    hint: "Drag them, or press and hold one.",
+    hand: ["Drag it", "Press and hold: it inflates"],
     greeting: "Hello, {name}",
   },
   feria: {
@@ -204,6 +206,7 @@ const en: Content = {
     title: "OCAP",
     intro: "My open-source platform for a business to answer WhatsApp, Telegram and its website with AI agents.",
     code: "See the code on GitHub",
+    hand: { day: "Move the sun", night: "Move the light" },
     label: "Write to the agent of a bakery",
     send: "Send",
     answers: [
@@ -257,7 +260,7 @@ const en: Content = {
   },
   trayectoria: {
     title: "Path so far",
-    lights: "Press and hold the road: high beams.",
+    lights: "Press and hold: high beams",
     stops: [
       [
         "Software development technician. With a team I built an ",
@@ -275,6 +278,7 @@ const en: Content = {
   },
   contacto: {
     word: "Write to me",
+    hand: "Draw in the sand",
     thanks: "Thanks, {name}",
     open: "Available for back-end or full-stack developer roles and for freelance projects. Remote, hybrid or on-site.",
     form: {

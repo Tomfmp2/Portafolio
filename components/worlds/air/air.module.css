@@ -1,5 +1,4 @@
 .mundo {
-  --largo: 40svh;
   background: var(--naranja);
 }
 
@@ -45,11 +44,14 @@
   height: 100%;
   opacity: 0;
   touch-action: pan-y;
-  cursor: grab;
 }
 
 .lienzo[data-inflado] {
   opacity: 1;
+}
+
+.lienzo[data-letra] {
+  cursor: grab;
 }
 
 .lienzo:active {

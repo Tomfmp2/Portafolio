@@ -9,6 +9,7 @@ import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
+import { paceOf } from "@/lib/pace";
 import { Glass, type Frame } from "@/lib/feria/glass";
 import { Slider, Snow, type Point } from "@/lib/feria/shake";
 import { loadBitmap } from "@/lib/gl";
@@ -189,7 +190,7 @@ export default function Feria() {
   };
 
   return (
-    <section ref={section} className={`mundo ${css.mundo} ${vibes.variable}`} data-mundo="feria" aria-labelledby="feria-titulo">
+    <section ref={section} className={`mundo ${css.mundo} ${vibes.variable}`} style={paceOf("feria")} data-mundo="feria" aria-labelledby="feria-titulo">
       <span id="feria" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`} data-abierta={open || undefined}>
         <div className={css.cartel}>
