@@ -19,7 +19,7 @@ const QUIET = 1e-3;
  * Metres to the car ahead, in lengths of `near`: past the words at each stop; between one and the
  * next we catch up with it, and when it goes away it uncovers what comes; and with the sun out.
  */
-const GAP = { stop: 5.6, between: 1.95, dawn: 3.9 };
+const GAP = { stop: 4, between: 1.95, dawn: 3.6 };
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const reach = (rate: number, seconds: number) => 1 - Math.exp(-rate * seconds);

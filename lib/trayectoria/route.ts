@@ -31,7 +31,7 @@ export const STOPS: Stop[] = [
  * first one. As on real roads, the further a word is, the longer it has to be painted.
  */
 const NAME = { from: 1, long: 0.95 };
-const YEAR = { from: 2.15, long: 3.4 };
+const YEAR = { from: 2.1, long: 1.75 };
 const APART = 15;
 /** Part of the scroll between two stops in which the car hardly leaves each of them, and of the way that it creeps meanwhile. */
 const REST = 0.15;

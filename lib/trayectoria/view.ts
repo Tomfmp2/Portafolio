@@ -27,16 +27,45 @@ export function driverView(width: number, height: number): View & { near: number
   return { focal, horizon, eyes: (below * near) / focal, crest: near * CREST_AT, near };
 }
 
-/** The photographs of the car, in metres from the point of the road under the middle of its back. */
+/** Past the crest, metres that the road has fallen where it is so far ahead. The shaders do the same. */
+export const FALLS = 0.0007;
+export const dropAt = (z: number, crest: number) => Math.max(z - crest, 0) ** 2 * FALLS;
+
+/** The parts of the car that the page has to know, in metres from the point of the road under its plate. */
 export const CAR = {
-  frame: { left: -0.95, bottom: -0.05, right: 0.95, top: 1.9 },
-  /** What is around the plate, once more and larger: the trip starts with the eyes against it. */
-  close: { left: -0.5, bottom: 0.34, right: 0.5, top: 0.98 },
-  /** One of its two lamps. */
+  /** One of its two tail lamps. */
   lamp: { x: 0.489, y: 0.624 },
   /** The middle of the hollow for the plate, which is under its own little lamp. */
   plateAt: 0.652,
+  /** The box that holds it all, with room for what the springs let it move. */
+  box: { side: 0.86, bottom: 0, top: 1.9, from: -0.18, to: 3.45 },
+  /** A slice of its bodywork, between the bumper and the rear window, through which nothing can be seen. */
+  solid: { side: 0.56, bottom: 0.40, top: 0.88, from: 0.15, to: 0.15 },
 };
+
+/** How the body of the car moves over its springs, in metres and radians, and where the car is in its lane. */
+export interface Posture {
+  up: number;
+  /** Lifting its nose. */
+  pitch: number;
+  /** Leaning to the left. */
+  roll: number;
+  drift: number;
+  yaw: number;
+  /** What its wheels have turned. */
+  turned: number;
+}
+
+/** The point around which the body moves. The shaders do the same. */
+export const SPRINGS = { y: 0.24, z: 1.75 };
+
+/** What the springs move the plate: metres to the right, up and forward, and radians to the left. */
+export const plateMoved = ({ up, pitch, roll, drift }: Posture) => ({
+  x: drift - roll * (CAR.plateAt - SPRINGS.y),
+  y: up - pitch * SPRINGS.z,
+  z: -pitch * (CAR.plateAt - SPRINGS.y),
+  turned: roll,
+});
 
 /** The plate of the last world, on the car: half its width, in metres, and the narrowest that it can be for its height. */
 const PLATE = { wide: 0.148, wideWhenTall: 0.095, narrowest: 0.885 };

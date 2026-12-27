@@ -10,10 +10,13 @@ import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { PACE, paceOf } from "@/lib/pace";
+import { Steady } from "@/lib/steady";
 import { DAWN, Drive, TOWARDS_SUN, closestStop, gapAt, screensOf } from "@/lib/trayectoria/drive";
-import { Road, type Stage } from "@/lib/trayectoria/road";
+import { Road } from "@/lib/trayectoria/road";
 import { STOPS, bendAt, headingAt, lengthFor, marksFrom } from "@/lib/trayectoria/route";
-import { CAR, approach, departure, driverView, plateFor } from "@/lib/trayectoria/view";
+import { Springs } from "@/lib/trayectoria/springs";
+import type { Stage } from "@/lib/trayectoria/vehicle";
+import { CAR, approach, departure, driverView, plateFor, plateMoved } from "@/lib/trayectoria/view";
 import css from "./trayectoria.module.css";
 
 // A descendant of Highway Gothic, the letters of the road signs of half the world.
@@ -26,6 +29,10 @@ const START = PACE.trayectoria.opens;
 const STEER = 0.9;
 /** Part of the start in which the plate stops being the real one. */
 const HANDOVER = [0.86, 0.96];
+/** Part of the start from which the springs move the car: until then, its plate is the one of the last world. */
+const FREED = 0.3;
+/** Milliseconds that the exhaust goes on smoking after the last thing that the visitor did, and between two drawings meanwhile. */
+const IDLE = { lasts: 25_000, every: 32 };
 /** Part of the way to the sun after which it is under the header. */
 const DAZZLED = 0.66;
 
@@ -49,8 +56,10 @@ export default function Trayectoria() {
   const [tried, setTried] = useState(false);
 
   const [drive] = useState(() => new Drive());
+  const [springs] = useState(() => new Springs());
+  const [steady] = useState(() => new Steady());
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ visible: false, stale: true, start: 0 });
+  const scene = useRef({ visible: false, stale: true, start: 0, awake: 0 });
   /** The plate gets here once the order of the last world has been through all its states. */
   const finished = taller.steps[taller.steps.length - 1].line;
   useDarkWorld("trayectoria", !dazzled);
@@ -79,6 +88,7 @@ export default function Trayectoria() {
     let road: Road | null = null;
     let frame = 0;
     let last = 0;
+    let drawn = 0;
     let cancelled = false;
     let size: Stage | null = null;
     let first = true;
@@ -98,12 +108,25 @@ export default function Trayectoria() {
       if (!road?.ready || !size || (!state.visible && !state.stale)) return;
       const { width, height } = size;
       const driver = driverView(width, height);
-      if (first || still) drive.settle();
+      if (first || still) {
+        drive.settle();
+        springs.settle();
+      }
       const moving = !still && drive.advance(seconds, driver.near);
-      if (!moving && !state.stale && !still) return;
-      if (still && !state.stale) return;
+      const travelled = drive.metres(driver.near);
+      const bend = bendAt(travelled, driver.near);
+      const riding = !still && springs.ride(seconds, { advanced: drive.advanced, travelled, bend, near: driver.near });
+      const busy = moving || riding;
+      if (busy) {
+        state.awake = now;
+        // Frames only follow each other while there is something to draw in all of them.
+        if (now - drawn < 200) steady.frame(now - drawn);
+      }
+      const idle = !still && now - state.awake < IDLE.lasts && now - drawn > IDLE.every;
+      if (!busy && !idle && !state.stale) return;
       first = false;
       state.stale = false;
+      drawn = now;
 
       const plate = plateFor(width, height);
       const letters = before?.dataset.placa ?? "";
@@ -115,24 +138,27 @@ export default function Trayectoria() {
       const t = state.start ? clamp(1 + drive.screens / state.start) : 1;
       const { ahead, plate: cut, ...seat } = departure(t, width, height, driver, plate, gapAt(drive.screens) * driver.near);
       const view = approach(drive.approach, width, height, seat);
-      const travelled = drive.metres(driver.near);
-      const bend = bendAt(travelled, driver.near);
       const aside = drive.aside * t;
-      road.draw(size, marksFrom(driver.near), {
-        view, bend, aside, travelled,
+      const posture = springs.posture(clamp((t - FREED) / (1 - FREED)));
+      road.draw(busy ? { ...size, ratio: size.ratio * steady.share } : size, marksFrom(driver.near), {
+        view, bend, aside, travelled, posture,
         ahead: ahead + view.gone,
         heading: headingAt(travelled, driver.near),
         advance: drive.advanced,
         high: drive.high,
         dawn: drive.dawn,
         brake: drive.brake,
+        pace: springs.pace,
+        time: now / 1000,
         plate: { x: plate.x, y: cut.half, round: clamp(t * 12), real: 1 - clamp((t - HANDOVER[0]) / (HANDOVER[1] - HANDOVER[0])) },
       });
       if (before) {
-        const scale = (plate.x * 2 * view.focal) / ahead / width;
-        const x = width / 2 + ((bend * ahead * ahead - aside) * view.focal) / ahead;
-        const y = view.horizon + ((view.eyes - CAR.plateAt + cut.lowered) * view.focal) / ahead;
-        before.style.transform = t > 0 && t < 1 ? `translate(${x - (width * scale) / 2}px, ${y - (height * scale) / 2}px) scale(${scale})` : "";
+        const moved = plateMoved(posture);
+        const away = ahead + moved.z;
+        const x = width / 2 + ((bend * away * away - aside + moved.x) * view.focal) / away;
+        const y = view.horizon + ((view.eyes - CAR.plateAt - moved.y + cut.lowered) * view.focal) / away;
+        const scale = (plate.x * 2 * view.focal) / away / width;
+        before.style.transform = t > 0 && t < 1 ? `translate(${x}px, ${y}px) rotate(${-moved.turned}rad) scale(${scale}) translate(-50%, -50%)` : "";
       }
       setPainted(true);
       setStop(drive.stop);
@@ -158,9 +184,10 @@ export default function Trayectoria() {
       cancelAnimationFrame(frame);
       if (before) before.style.transform = before.style.transformOrigin = "";
     };
-  }, [near, drive, restarts, still, finished]);
+  }, [near, drive, springs, steady, restarts, still, finished]);
 
   const steer = ({ pointerType, clientX }: PointerEvent) => {
+    scene.current.awake = performance.now();
     if (still || pointerType !== "mouse") return;
     drive.wanted.aside = (clientX / innerWidth - 0.5) * STEER;
   };

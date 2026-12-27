@@ -1,7 +1,8 @@
 import { CHANCE } from "@/lib/gl";
+import { FALLS, SPRINGS } from "../view";
 
 /** Numbers that every program of the scene reads, in the order in which they are written. */
-export const SCENE_FLOATS = 28;
+export const SCENE_FLOATS = 32;
 
 /** What every program of the scene knows. Lengths are metres: x grows to the right, y upwards and z ahead. */
 export const SCENE = `#version 300 es
@@ -20,8 +21,10 @@ layout(std140) uniform Scene {
   vec4 ahead;
   /** Pixels that the mountains take for each unit of tangent, how much the car has turned, where the sun is over the horizon and half its width. */
   vec4 far;
-  /** On the way to the sun: how used the eyes are to its light. And metres ahead at which the road starts to fall to the valley. */
+  /** On the way to the sun: how used the eyes are to its light. Metres ahead at which the road starts to fall to the valley. How much the vehicle ahead is turned. */
   vec4 closer;
+  /** Its body over the springs: how high it is, how much it lifts its nose and how much it leans to the left. And metres that it has drifted aside. */
+  vec4 body;
 };
 #define FOCAL lens.x
 #define HORIZON lens.y
@@ -34,7 +37,7 @@ layout(std140) uniform Scene {
 /** The road comes down from the airport, and levels out in the valley: what is far away is seen higher than where the road leads. */
 #define SLOPE mix(0.075, 0.026, DAWN)
 /** Past the crest, metres that the road falls for each one ahead, squared. */
-const float FALLS = 0.0007;
+const float FALLS = ${FALLS};
 float drop(float z) { float past = max(z - CREST, 0.0); return past * past * FALLS; }
 /** The last of the road that is seen: how many metres away it is, and how far under the horizon, as a tangent. */
 float brow() { return sqrt(EYES / FALLS + CREST * CREST); }
@@ -74,15 +77,32 @@ vec4 place(vec3 at) {
 }
 `;
 
+/** The vehicle ahead: metres to the right of its middle, up from the road and forward from its plate. */
+export const DRIVEN = `
+const vec3 SPRINGS = vec3(0.0, ${SPRINGS.y}, ${SPRINGS.z});
+/** What hangs from the springs moves with the body. */
+vec3 carried(vec3 at) {
+  vec3 from = at - SPRINGS;
+  return at + vec3(-body.z * from.y, body.x + body.z * from.x + body.y * from.z, -body.y * from.y);
+}
+vec3 driven(vec3 at) { return vec3(at.x + body.w + closer.z * at.z, at.y, ahead.x + at.z); }
+/** Its depth, only to know which of its parts hides the others. */
+float depth(float z) {
+  float first = max(ahead.x - 0.4, 0.03), last = ahead.x + 4.4;
+  return (z * (last + first) - 2.0 * last * first) / (last - first);
+}
+`;
+
 /** Light, air and film. */
 export const LIGHT = `
 uniform sampler2D u_chance;
 
 /** The curve goes in the place that is asked for, so the graphics card does the rest with a single read. */
-float noise(vec2 p) {
+vec4 noises(vec2 p) {
   vec2 f = fract(p);
-  return textureLod(u_chance, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / ${CHANCE}.0, 0.0).x;
+  return textureLod(u_chance, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / ${CHANCE}.0, 0.0);
 }
+float noise(vec2 p) { return noises(p).x; }
 
 float stroke(float d, float wide) { return exp(-d * d / (wide * wide)); }
 

@@ -23,13 +23,24 @@ const float DITCH = ${ROAD.ditch.toFixed(2)}, BANK = ${ROAD.bank.toFixed(2)}, ED
 `;
 
 /** What the light of the sky leaves on something that faces up. */
-const SKYLIGHT = `
+export const SKYLIGHT = `
 vec3 skylight() {
   return mix(vec3(0.0090, 0.0125, 0.0235), vec3(0.105, 0.105, 0.150), smoothstep(0.0, 0.6, DAWN)) + vec3(0.30, 0.125, 0.055) * smoothstep(0.35, 1.0, DAWN);
 }
 /** Earth and grass; \`tone\` is how light the texture is there and \`green\`, how much grass there is. */
 vec3 soil(float tone, float green) {
   return mix(vec3(0.150, 0.098, 0.058), vec3(0.098, 0.094, 0.040), green) * (0.25 + tone * 1.7);
+}
+`;
+
+/** What each of our two lamps leaves on the road itself: the closer to them, the more they look down on it. */
+export const BEAMS = `
+vec2 beams(float x, float z) {
+  if (z <= 0.6) return vec2(0.0);
+  float reach = smoothstep(0.6, 4.2, z) * exp(-pow(z / 15.0, 1.5)) * 1.25 + HIGH * smoothstep(3.0, 14.0, z) * exp(-pow(z / 58.0, 1.4)) * 0.95;
+  vec2 way = (vec2(x) + vec2(0.62, -0.62) - drive.y) / (z + 1.6);
+  vec2 lobes = exp(-pow(abs(way - vec2(-0.02, 0.05)) / mix(0.40, 0.30, HIGH), vec2(2.2)));
+  return reach * lobes * 0.62;
 }
 `;
 
@@ -52,10 +63,10 @@ export const GROUND = `${SCENE}
 /** Where each word starts and how long it is, its row in the texture, and how worn it is; below zero, it is only sketched. */
 uniform vec4 u_mark[${IN_SIGHT}];
 uniform float u_rows;
-uniform sampler2D u_words, u_tile, u_verge, u_water;
+uniform sampler2D u_words, u_tile, u_verge, u_water, u_footprint;
 in vec2 v_at;
 out vec4 o_colour;
-${LIGHT}${LAYOUT}${SKYLIGHT}
+${LIGHT}${LAYOUT}${SKYLIGHT}${BEAMS}
 /** Metres between the reflective studs. */
 const float STUDS = 7.5;
 
@@ -74,14 +85,6 @@ vec2 word(vec2 at, float row, float wear, vec2 step_, float z) {
   return vec2(0.0, 1.0 - smoothstep(edge * 0.5, edge, abs(d)));
 }
 
-/** What our lamps leave on the road itself: the closer to them, the more they look down on it. */
-float beams(float x, float z) {
-  float reach = smoothstep(0.6, 4.2, z) * exp(-pow(z / 15.0, 1.5)) * 1.25 + HIGH * smoothstep(3.0, 14.0, z) * exp(-pow(z / 58.0, 1.4)) * 0.95;
-  vec2 way = (vec2(x) + vec2(0.62, -0.62) - drive.y) / (z + 1.6);
-  vec2 lobes = exp(-pow(abs(way - vec2(-0.02, 0.05)) / mix(0.40, 0.30, HIGH), vec2(2.2)));
-  return reach * (lobes.x + lobes.y) * 0.62;
-}
-
 /** What the vehicle ahead lights in front of it. */
 float beyond(float x, float past) {
   if (past < 0.0) return 0.0;
@@ -89,16 +92,28 @@ float beyond(float x, float past) {
   return smoothstep(0.0, 4.0, past) * exp(-pow(past / 17.0, 1.4)) * (lobes.x + lobes.y);
 }
 
+/**
+ * What gets to a point of the road from each of our lamps: the light goes under the bumper of the vehicle
+ * ahead, where only its tyres stop it, but not through its body.
+ */
+vec2 let_by(float x, float z) {
+  float back = ahead.x - 0.12, past = z - back;
+  if (past <= 0.0) return vec2(1.0);
+  vec2 from = drive.y + vec2(-0.62, 0.62);
+  float middle = body.w, t = back / z, soft = 0.012 + 0.05 * past / back;
+  vec2 across = mix(from, vec2(x), t) - middle;
+  float height = 0.66 * (1.0 - t);
+  vec2 blocked = smoothstep(0.29 - soft, 0.29 + soft, height) * smoothstep(0.78 + soft, 0.78 - soft, abs(across));
+  t = min((ahead.x + 0.46) / z, 1.0);
+  across = abs(mix(from, vec2(x), t) - middle - closer.z * 0.5);
+  blocked = max(blocked, smoothstep(0.075 + soft, 0.075 - soft, abs(across - 0.611)) * smoothstep(0.0, 0.10, z - ahead.x - 0.42) * smoothstep(0.52, 0.46, 0.66 * (1.0 - t)));
+  return 1.0 - blocked;
+}
+
 /** How much of the sun the vehicle hides from a point of the road: the shadow is softer the further it falls. */
 float hidden(float x, float before) {
   float soft = 0.05 + max(before, 0.0) * 0.075;
   return smoothstep(0.74 + soft, 0.74 - soft, abs(x)) * smoothstep(-3.8, -3.4, before) * smoothstep(8.6, 5.0, before);
-}
-
-/** Light that a lamp of the vehicle ahead, which looks at us, leaves on a point of the road. The bumper hides the lamp from what is under it. */
-float glow(vec2 from) {
-  float away = dot(from, from) + ahead.z * ahead.z;
-  return ahead.z * max(from.y, 0.0) / (away * away) * smoothstep(0.0, 0.85, from.y);
 }
 
 void main() {
@@ -139,9 +154,9 @@ void main() {
   float worn = smoothstep(0.17, 0.42, rubbed + (patches - 0.5) * 0.34 + (1.0 - tracks) * 0.10 - wear * 0.24);
   worn = mix(worn, 0.86, smoothstep(6.0, 22.0, z));
 
-  // Water stays in the ruts and wherever the road sinks.
+  // It has just stopped raining: there is a film of water everywhere, and more of it in the ruts and wherever the road sinks.
   float basin = noise(vec2(x * 0.42 + 7.0, along * 0.13)) * 0.60 + noise(vec2(x * 1.30, along * 0.41 + 5.0)) * 0.28 + tracks * 0.15 - (rubbed - 0.5) * 0.30;
-  float wet = smoothstep(0.26, 0.56, basin), pool = smoothstep(0.52, 0.64, basin);
+  float wet = 0.52 + 0.48 * smoothstep(0.16, 0.50, basin), pool = smoothstep(0.47, 0.62, basin);
 
   // Past the asphalt, earth and grass.
   float tufts = noise(vec2(x * 5.0, along * 2.2)) * 0.6 + noise(vec2(x * 17.0, along * 6.0)) * 0.4;
@@ -150,7 +165,7 @@ void main() {
   pool *= 1.0 - verge;
 
   // The slope of each grain against a light that comes from behind and almost level with the road.
-  vec2 slope = ((tile.rg - 0.5) * 1.5 + (fine.rg - 0.5) * 1.2) * (1.0 - pool * 0.97) * (1.0 - wet * 0.40);
+  vec2 slope = ((tile.rg - 0.5) * 0.9 + (fine.rg - 0.5) * 1.3) * (1.0 - pool * 0.97) * (1.0 - wet * 0.45);
   float grain = clamp(1.0 - slope.y * 2.4 - slope.x * ray.x * 1.4, 0.10, 2.8);
   float level = mix(grain, 1.0, 0.62) * (1.0 + 0.5 * smoothstep(4.0, 24.0, z));
   vec3 tar = vec3(0.098, 0.095, 0.092) * (0.30 + tile.b * 0.95 + (fine.b - 0.4) * 0.5) * (0.78 + patches * 0.45) * (1.0 - tracks * 0.18) * mix(1.0, 0.36, wet);
@@ -175,25 +190,30 @@ void main() {
   surface = mix(surface, vec3(0.70, 0.72, 0.74) * grain, chalk * smoothstep(0.20, 0.50, tile.b) * 0.85);
   open = mix(mix(mix(open, white * 0.55, paint * worn), amber * 0.5, min(yellow, 1.0) * worn), vec3(0.45), chalk * smoothstep(0.20, 0.50, tile.b) * 0.85);
 
-  // The vehicle keeps our light from what is past its wheels, hardly any sky gets under it, and it lights its own way.
+  // Around the vehicle, how much sky gets to the road, and how much light from its tail lamps, that its bumper hides from what is under it.
   float past = z - ahead.x;
-  float shade = 1.0 - smoothstep(0.86, 0.66, abs(x) * ahead.x / z) * smoothstep(0.10, 0.95, past);
-  float under = smoothstep(0.92, 0.60, abs(x)) * smoothstep(-0.10, 0.75, past) * smoothstep(3.9, 3.3, past);
+  vec2 around = vec2(x - body.w - closer.z * past, past);
+  vec2 spot = vec2((around.x + 1.8) / 3.6 * 96.0 + 0.5, (around.y + 3.6) / 8.4 * 210.0 + 0.5) / vec2(97.0, 211.0);
+  float inside_ = smoothstep(1.8, 1.3, abs(around.x)) * smoothstep(-3.6, -2.4, past) * smoothstep(4.8, 4.3, past);
+  vec2 footprint = inside_ > 0.0 ? textureLod(u_footprint, spot, 0.0).rg : vec2(1.0, 0.0);
+  float sky = mix(1.0, footprint.r, inside_), red = footprint.g * footprint.g * inside_;
   float foot = 1.0 - 0.55 * exp(-abs(x - BANK) / 0.22) - 0.30 * exp(-abs(x - DITCH) / 0.10);
-  vec3 colour = surface * beams(x, z) * shade * HEADLIGHT * 2.1 + open * skylight() * (1.0 - under * 0.9) * foot;
-  colour += open * beyond(x, past - 3.6) * HEADLIGHT * 1.7 * (1.0 - DAWN);
+  vec2 ours = beams(x, z) * let_by(x, z);
+  vec3 colour = surface * (ours.x + ours.y) * mix(1.0, sky, 0.90) * HEADLIGHT * 2.1 + open * skylight() * sky * sky * foot;
+  colour += open * beyond(x, past - 3.3) * HEADLIGHT * 3.4 * (1.0 - DAWN);
   float risen = smoothstep(0.60, 1.0, DAWN);
   if (risen > 0.0) colour += open * SUNLIGHT * risen * 1.25 * clamp(1.0 + slope.y * 2.6, 0.1, 2.6) * (1.0 - hidden(x, -past)) * exp(-x * x * 0.012);
-  vec2 from = vec2(x, ahead.x - z);
-  colour += tar * 2.2 * TAIL * (glow(from - vec2(ahead.y, 0.0)) + glow(from + vec2(ahead.y, 0.0))) * (1.0 + light.z * 3.4);
-  colour += tar * 2.2 * vec3(1.0, 0.93, 0.80) * (glow(from - vec2(ahead.y, 0.0)) + glow(from + vec2(ahead.y, 0.0))) * light.w * 5.0;
+  colour += tar * red * (TAIL * (0.5 + light.z * 1.6) + vec3(1.0, 0.93, 0.80) * light.w * 4.0) * 2.4;
 
   // What the wet road mirrors: sharp in the puddles, spread by each grain elsewhere, and always longer than wide.
   float cosine = down / length(vec3(ray, 1.0));
   float fresnel = 0.02 + 0.98 * pow(1.0 - cosine, 5.0);
-  float rough = mix(mix(0.55, 0.30, wet), 0.05, pool);
+  float rough = mix(mix(0.55, 0.22, wet), 0.05, pool);
   vec2 there = vec2(v_at.x / stage.x, 1.0 - (v_at.y - HORIZON) / (stage.y - HORIZON)) + vec2(slope.x * 0.018, slope.y * 0.06);
-  float level_ = rough * 7.5, spread = rough * 0.13;
+  // Whatever touches the road is mirrored sharply by it, and the further it is, the more it spreads.
+  float joined = max(smoothstep(0.0, 0.42, -past / ahead.x), smoothstep(0.66, 0.86, abs(x - body.w)));
+  float spreads = rough * mix(0.28, 1.0, joined);
+  float level_ = spreads * 7.5, spread = spreads * 0.13;
   vec3 mirror = textureLod(u_water, there, level_).rgb * 0.46
     + textureLod(u_water, there + vec2(0.0, spread), level_ + 0.6).rgb * 0.27 + textureLod(u_water, there - vec2(0.0, spread), level_ + 0.6).rgb * 0.27;
   float shiny = fresnel * mix(0.24, 1.0, wet) * (1.0 - verge) * (1.0 - min(paint + yellow, 1.0) * worn * 0.55 * (1.0 - pool));
