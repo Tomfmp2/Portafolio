@@ -18,3 +18,9 @@ export function facesOf({ status, margin }: Pick<Answer, "status" | "margin">): 
 
 /** Before the first answer the drums are blank. */
 export const BLANK: Face = { digit: null, paper: paperOf(200) };
+
+/** The same yellow as the plate of the next world. */
+const PLATE = "#f7b200";
+
+/** The last three places of a plate. Where it has a letter there is nothing: the drums only know about digits. */
+export const plateFaces = (plate: string): Face[] => Array.from(plate.slice(3).padEnd(3), (mark) => ({ digit: /\d/.test(mark) ? Number(mark) : null, paper: PLATE }));

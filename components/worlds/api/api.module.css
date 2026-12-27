@@ -1,5 +1,5 @@
 .mundo {
-  --largo: 235svh;
+  --largo: 275svh;
   /* The three columns of the stage: the drums, their labels and the last row share them. */
   --hueco: 1.4rem;
 }
@@ -60,6 +60,17 @@
   left: var(--margen);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+}
+
+.rotulos,
+.otras {
+  transition: opacity 0.3s;
+}
+
+/* The digits are now the ones of the next plate, and there is nothing more to say. */
+.escena[data-placa-lista] :is(.rotulos, .otras) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .rotulos {

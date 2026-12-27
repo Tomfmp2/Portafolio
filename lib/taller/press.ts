@@ -44,6 +44,14 @@ export class Press {
     this.blows = [];
   }
 
+  /** Stamps some places before the visitor gets to see the plate. Says whether there was anything to do. */
+  print(from: number, ready: (mark: string) => boolean) {
+    const missing = this.dies.map((die, place) => ({ die, place, mark: this.wanted[place] }))
+      .filter(({ die, place, mark }) => place >= from && place < PLACES && die.mark !== mark && (!mark || ready(mark)));
+    missing.forEach(({ die, mark }) => die.set(mark));
+    return missing.length > 0;
+  }
+
   /** `ready` says whether the die of a mark exists already. Until it does, that place and the next ones wait. */
   advance(seconds: number, ready: (mark: string) => boolean) {
     this.rest -= seconds;

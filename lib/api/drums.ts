@@ -7,8 +7,9 @@ const FACES = 6;
 const DIGITS = 10;
 /** Digits in each row of the texture. */
 const ROW = 5;
-/** Share of its column that a digit takes, and empty room around it in the texture. */
+/** Share of its column that a digit takes, here and on the plate, and empty room around it in the texture. */
 const FILL = 0.93;
+const FILL_ON_PLATE = 0.72;
 const ROOM = 0.03;
 /** Length of a face, in digits, and height of the digits when a face holds two. */
 const FACE = 1.34;
@@ -25,6 +26,12 @@ export interface Box {
   height: number;
 }
 
+/** The digits leave for the plate of the next world: where they go, and how far they are, from 0 to 1. */
+export interface Leaving {
+  to: Box;
+  progress: number;
+}
+
 const DRUM = `#version 300 es
 precision highp float;
 precision highp int;
@@ -34,6 +41,8 @@ uniform vec2 u_size;
 uniform vec4 u_box;
 /** Where the joints between the drums start and end. */
 uniform vec2 u_joints;
+/** How much of the joints is left: a plate has none. */
+uniform float u_seams;
 /** Height of the axis, radius and length of a face. */
 uniform vec3 u_drum;
 /** Size of a digit in the texture, with one digit in the face and with two. */
@@ -94,7 +103,7 @@ void main() {
 
   float joint = min(abs(p.x - u_box.x - column), abs(p.x - u_box.x - column * 2.0));
   float unit = u_size.y / 900.0;
-  float open = smoothstep(u_joints.x - 40.0 * unit, u_joints.x, p.y) * smoothstep(u_joints.y + 40.0 * unit, u_joints.y, p.y);
+  float open = smoothstep(u_joints.x - 40.0 * unit, u_joints.x, p.y) * smoothstep(u_joints.y + 40.0 * unit, u_joints.y, p.y) * u_seams;
   colour *= 1.0 - open * (0.34 * exp(-joint / (5.0 * unit)) + 0.10 * exp(-joint / (26.0 * unit)));
   colour = mix(colour, INK, open * smoothstep(1.6 * unit, 0.6 * unit, joint));
 
@@ -180,19 +189,25 @@ export class Drums {
     return best;
   }
 
-  draw(reels: readonly Reel[]) {
-    const { gl, shader, size, box, cell } = this;
+  draw(reels: readonly Reel[], { to, progress }: Leaving) {
+    const { gl, shader, size, cell } = this;
+    const blend = (from: number, end: number) => from + (end - from) * progress;
+    const box = { left: blend(this.box.left, to.left), top: blend(this.box.top, to.top), width: blend(this.box.width, to.width), height: blend(this.box.height, to.height) };
+    // The digits of the texture are stretched to whatever they are asked to be.
+    const wide = cell.width * (box.width / this.box.width) * blend(1, FILL_ON_PLATE / FILL), tall = box.height / this.box.height;
     if (gl.canvas.width !== size.width || gl.canvas.height !== size.height) Object.assign(gl.canvas, size);
     shader.use();
     if (this.stale) this.upload();
-    const scale = cell.single / (1 + ROOM * 2) / box.height;
+    const scale = cell.single / (1 + ROOM * 2) / this.box.height;
     const axis = (box.top + box.height / 2) * scale;
     gl.viewport(0, 0, size.width, size.height);
     gl.uniform2f(shader.at("u_size"), size.width, size.height);
     gl.uniform4f(shader.at("u_box"), box.left * scale, box.top * scale, box.width * scale, box.height * scale);
     gl.uniform2f(shader.at("u_joints"), this.joints.from * scale, this.joints.to * scale);
-    gl.uniform3f(shader.at("u_drum"), axis, Math.max(axis, size.height - axis) * 1.1, box.height * FACE * scale);
-    gl.uniform4f(shader.at("u_cell"), cell.width, cell.single, cell.width, cell.double);
+    // A plate is a drum with no end to its radius.
+    gl.uniform3f(shader.at("u_drum"), axis, Math.max(axis, size.height - axis) * (1.1 + progress * 6), box.height * FACE * scale);
+    gl.uniform1f(shader.at("u_seams"), 1 - progress);
+    gl.uniform4f(shader.at("u_cell"), wide, cell.single * tall, wide, cell.double * tall);
     gl.uniform1fv(shader.at("u_position"), reels.map(({ position }) => position));
     gl.uniform1fv(shader.at("u_travel"), reels.map(({ pace }) => pace * SHUTTER));
     const first = reels.map(({ position }) => Math.floor(position) - 2);

@@ -19,6 +19,8 @@ const barlow = Barlow_Condensed({ subsets: ["latin"], weight: ["600", "700"], va
 
 const MAX_PIXELS = 2_800_000;
 const FIRST_PLATE = "TOM027";
+/** The digits come already stamped: they are the ones where the drums of the last world stop. */
+const DIGITS_FROM = 3;
 /** Screens after which the order goes on to each of its next states. */
 const STATES_AT = [1.05, 1.35, 1.65, 1.95, 2.25, 2.55];
 /** Everything that can be stamped under the letters, in both languages. */
@@ -109,6 +111,7 @@ export default function Taller() {
       const { tilt, aim } = state;
       const away = { x: aim.x + state.swing - tilt.x, y: aim.y - tilt.y };
       const swinging = !still && Math.hypot(away.x, away.y) > 1e-3;
+      if (!state.arrived && !still && press.print(DIGITS_FROM, metal.has)) state.stale = true;
       const stamping = state.arrived && !press.still;
       if (!swinging && !stamping && !state.stale) return;
       if (swinging) {
@@ -181,7 +184,7 @@ export default function Taller() {
 
           <label className={css.invita} htmlFor="taller-placa">{taller.plate}</label>
           <div className={css.letras} data-escribe={caret >= 0 || undefined}>
-            <div ref={places} className={css.puestos} aria-hidden="true">
+            <div ref={places} className={css.puestos} data-puestos aria-hidden="true">
               {Array.from({ length: PLACES }, (_, i) => <span key={i} data-sigue={i === caret || undefined}>{flat && plate[i]}</span>)}
             </div>
             <input

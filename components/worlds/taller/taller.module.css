@@ -219,20 +219,16 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    /* The plate hangs from its first corner and swings into place. */
+    /* The drums of the last world stop on its digits and take them to their place: then the drum is the plate. */
     .placa {
-      transform-origin: 0 0;
-      animation: cuelga linear backwards;
+      animation: estampa linear both;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain 75svh;
+      animation-range: contain 40svh contain 56svh;
     }
   }
 }
 
-@keyframes cuelga {
-  0% { transform: rotate(-91deg); }
-  30% { transform: rotate(-58deg); }
-  70% { transform: rotate(-11deg); }
-  88% { transform: rotate(1.1deg); }
-  100% { transform: none; }
+@keyframes estampa {
+  from { opacity: 0; visibility: hidden; }
+  1% { visibility: visible; }
 }

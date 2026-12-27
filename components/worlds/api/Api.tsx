@@ -8,8 +8,8 @@ import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { DRUMS, Drums } from "@/lib/api/drums";
-import { BLANK, facesOf, paperOf } from "@/lib/api/faces";
-import { Reel } from "@/lib/api/reel";
+import { BLANK, facesOf, paperOf, plateFaces } from "@/lib/api/faces";
+import { Reel, type Face } from "@/lib/api/reel";
 import { links } from "@/lib/content";
 import { buySeat, readCabin, type Answer } from "@/lib/flight/client";
 import { fill } from "@/lib/text";
@@ -26,9 +26,34 @@ const START_LAG_MS = 55;
 const STOP_LAG_MS = 130;
 const MISSING_SEAT = "99Z";
 
+const ease = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
 type Question = "cabin" | "buy" | "race" | "missing";
 /** What the scroll asks by itself, and after how many screens. */
 const VISIT: { at: number; question: Question }[] = [{ at: 0.7, question: "cabin" }, { at: 1.35, question: "buy" }, { at: 1.95, question: "race" }];
+
+/** Screens after which the drums stop on the digits of the plate that comes next, and those in which they get to it. */
+const PLATED = 2.42;
+const LEAVES = { from: 2.75, to: 3.22 };
+/** Height of a capital of the plate, for each unit of width of its place: the same as LETTER in lib/taller/plate.ts. */
+const CAPITAL = 184 / 96;
+
+/** The last three places on the plate of the next world. */
+function placesOf(next: Element | null | undefined) {
+  const places = [...(next?.querySelectorAll<HTMLElement>("[data-puestos] > *") ?? [])].slice(-DRUMS);
+  const [first, , last] = places;
+  if (!first || !last) return null;
+  let [left, top] = [first.offsetLeft, first.offsetTop + first.offsetHeight / 2];
+  for (let parent = first.offsetParent as HTMLElement | null; parent && !parent.dataset.placa; parent = parent.offsetParent as HTMLElement | null) {
+    left += parent.offsetLeft;
+    top += parent.offsetTop;
+  }
+  const height = first.offsetWidth * CAPITAL;
+  return { left, top: top - height / 2, width: last.offsetLeft + last.offsetWidth - first.offsetLeft, height };
+}
 
 type Reply = Answer & { question: Question; seat: string; free: string[] };
 
@@ -47,49 +72,74 @@ export default function Api() {
   const [painted, setPainted] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
   const [next, setNext] = useState("");
+  const [plated, setPlated] = useState(false);
   const [wait, setWait] = useState(0);
 
   const [reels] = useState(() => Array.from({ length: DRUMS }, () => new Reel(BLANK)));
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ visible: false, stale: true, visited: 0, played: false, order: 0, spinning: 0, free: [] as string[], tasks: [] as { at: number; run: () => void }[] });
+  const scene = useRef({ visible: false, stale: true, visited: 0, played: false, plated: false, toggled: 0, leaving: 0, answer: Array<Face>(DRUMS).fill(BLANK), order: 0, spinning: 0, free: [] as string[], tasks: [] as { at: number; run: () => void }[] });
+
+  /** Lets the drums run, unless they already do. */
+  const start = useCallback(() => {
+    const state = scene.current;
+    if (state.spinning) return;
+    state.spinning = performance.now();
+    if (!still) state.tasks = reels.map((reel, i) => ({ at: state.spinning + i * START_LAG_MS, run: () => reel.start() }));
+  }, [reels, still]);
+
+  /** Stops them, one after the other, on the last answer or on the plate. */
+  const land = useCallback(() => {
+    const state = scene.current;
+    const now = performance.now();
+    const before = section.current?.nextElementSibling?.querySelector<HTMLElement>("[data-placa]")?.dataset.placa;
+    const faces = state.plated ? plateFaces(before ?? "") : state.answer;
+    state.spinning = 0;
+    if (still) {
+      reels.forEach((reel, i) => reel.show(faces[i]));
+      state.stale = true;
+    } else state.tasks = [...state.tasks, ...reels.map((reel, i) => ({ at: now + i * STOP_LAG_MS, run: () => reel.land(faces[i]) }))];
+  }, [reels, still]);
 
   const ask = useCallback(async (question: Question, wanted = "") => {
     const state = scene.current;
     const another = () => state.free[Math.floor(Math.random() * state.free.length)] ?? "";
     const seat = question === "missing" ? MISSING_SEAT : question === "race" ? another() : wanted;
     const order = ++state.order;
-    if (!state.spinning) {
-      state.spinning = performance.now();
-      if (!still) state.tasks = reels.map((reel, i) => ({ at: state.spinning + i * START_LAG_MS, run: () => reel.start() }));
-    }
+    if (!state.plated) start();
     const answer = await (question === "cabin" ? readCabin() : buySeat(seat, question === "race"));
     // Asked again meanwhile: only the last answer is shown.
     if (order !== state.order) return;
     if (answer.free) state.free = answer.free;
     if (question !== "missing" && (answer.status === 201 || answer.status === 409)) state.free = state.free.filter((other) => other !== seat);
-    const land = () => {
+    const show = () => {
       if (order !== state.order) return;
-      const now = performance.now();
-      const faces = facesOf(answer);
-      state.spinning = 0;
-      if (still) {
-        reels.forEach((reel, i) => reel.show(faces[i]));
-        state.stale = true;
-      } else state.tasks = [...state.tasks, ...reels.map((reel, i) => ({ at: now + i * STOP_LAG_MS, run: () => reel.land(faces[i]) }))];
+      state.answer = facesOf(answer);
+      if (!state.plated) land();
       setReply({ ...answer, question, seat, free: state.free });
       setWait(answer.retry);
       // The same seat again shows what the server does with a repeated request; otherwise, another one.
       const again = question === "buy" && (answer.status === 201 || answer.status === 409);
       setNext(again ? seat : another());
     };
-    setTimeout(land, still ? 0 : Math.max(0, state.spinning + MIN_SPIN_MS - performance.now()));
-  }, [reels, still]);
+    setTimeout(show, still ? 0 : Math.max(0, state.spinning + MIN_SPIN_MS - performance.now()));
+  }, [land, start, still]);
 
   useTravel(section, (screens, visible) => {
     const state = scene.current;
     state.visible = visible;
-    if (!visible || state.played || state.spinning) return;
     const timeline = !still && CSS.supports("animation-timeline: view()");
+    const leaving = timeline ? ease((screens - LEAVES.from) / (LEAVES.to - LEAVES.from)) : 0;
+    if (leaving !== state.leaving) state.stale = true;
+    state.leaving = leaving;
+    const onPlate = timeline && screens > PLATED;
+    if (onPlate !== state.plated) {
+      state.plated = onPlate;
+      setPlated(onPlate);
+      start();
+      const toggled = ++state.toggled;
+      setTimeout(() => toggled === state.toggled && land(), MIN_SPIN_MS);
+    }
+    if (!visible || state.played || state.spinning || state.plated) return;
     const steps = timeline ? VISIT.filter(({ at }) => screens >= at).length : 1;
     if (steps <= state.visited) return;
     state.visited++;
@@ -112,6 +162,7 @@ export default function Api() {
     if (!drums) return setFlat(true);
     let frame = 0;
     let last = 0;
+    let to = { left: 0, top: 0, width: 1, height: 1 };
 
     const place = () => {
       const { clientWidth: width, clientHeight: height } = box;
@@ -119,6 +170,7 @@ export default function Api() {
       const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height)));
       const family = getComputedStyle(box).getPropertyValue("--font-anybody").split(",")[0];
       drums.resize(width, height, ratio, { left, top, width: offsetWidth, height: offsetHeight }, family, getComputedStyle(labels.current!).display === "grid");
+      to = placesOf(section.current?.nextElementSibling) ?? { left, top, width: offsetWidth, height: offsetHeight };
       scene.current.stale = true;
     };
 
@@ -135,7 +187,7 @@ export default function Api() {
       if (!moving && !state.stale) return;
       reels.forEach((reel) => reel.advance(seconds));
       if (!state.visible && !state.stale) return;
-      drums.draw(reels);
+      drums.draw(reels, { to, progress: state.leaving });
       state.stale = false;
       reels.forEach((reel, i) => {
         const label = labels.current?.children[i] as HTMLElement | undefined;
@@ -193,7 +245,7 @@ export default function Api() {
   return (
     <section ref={section} className={`mundo ${css.mundo} ${anybody.variable}`} data-mundo="api" aria-labelledby="api-titulo">
       <span id="api" className="ancla" />
-      <div ref={stage} className={`escena ${css.escena}`}>
+      <div ref={stage} className={`escena ${css.escena}`} data-placa-lista={plated || undefined}>
         <div className={css.tambor} style={{ backgroundColor: paperOf(reply?.status ?? 200) }}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
           <h2 id="api-titulo" className="solo-lector">{api.title}</h2>
