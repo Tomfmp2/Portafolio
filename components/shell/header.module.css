@@ -16,17 +16,9 @@
   pointer-events: auto;
 }
 
-.cabecera[data-mundo="feria"] {
-  --color: #ffd98f;
-}
-
-.cabecera[data-mundo="ocap"] {
-  --color: #c9ffdc;
-}
-
-.cabecera[data-mundo="consola"],
-.cabecera[data-mundo="tablero"] {
-  --color: #f4f1e8;
+/* The wall of OCAP goes from the afternoon to the night. */
+:global(html[data-noche]) .cabecera[data-mundo="ocap"] {
+  --color: #f5f5f5;
 }
 
 .marca {
@@ -62,11 +54,6 @@
   display: none;
 }
 
-.abrir svg {
-  width: 1.4rem;
-  fill: currentColor;
-}
-
 .indice {
   width: 100vw;
   max-width: none;
@@ -85,44 +72,35 @@
 
 .indice ul {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 1fr;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.indice li:first-child {
-  grid-column: 1 / -1;
-}
-
 .indice a {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  align-items: center;
   height: 100%;
-  min-height: 5.5rem;
-  padding: 0.9rem 1rem;
+  min-height: 3rem;
+  padding: 0 var(--margen);
   background: var(--fondo);
   color: var(--letra);
-  font-size: 1.15rem;
-  font-weight: 750;
-  letter-spacing: -0.015em;
+  font-size: min(10.5vw, 8.6dvh);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
   text-decoration: none;
-}
-
-.indice a svg {
-  width: 2.6rem;
-  fill: currentColor;
 }
 
 .indice li { --letra: var(--tinta); }
 .indice li[data-mundo="aire"] { --fondo: var(--naranja); }
-.indice li[data-mundo="feria"] { --fondo: #a50f24; --letra: #ffd98f; }
-.indice li[data-mundo="ocap"] { --fondo: #0b5c3b; --letra: #c9ffdc; }
-.indice li[data-mundo="vuelo"] { --fondo: #8fd3ff; }
-.indice li[data-mundo="consola"] { --fondo: #262420; --letra: #f4f1e8; }
-.indice li[data-mundo="tablero"] { --fondo: #ffc400; }
-.indice li[data-mundo="postal"] { --fondo: #ff9fc2; }
+.indice li[data-mundo="ocap"] { --fondo: #a3a19c; }
+.indice li[data-mundo="feria"] { --fondo: #ffb9cb; --letra: #b00d20; }
+.indice li[data-mundo="api"] { --fondo: #1fd17a; }
+.indice li[data-mundo="programas"] { --fondo: #141414; --letra: #f4f1e8; }
+.indice li[data-mundo="trayectoria"] { --fondo: #e9e7e2; }
+.indice li[data-mundo="contacto"] { --fondo: var(--naranja); }
 
 .indice > button {
   min-height: 3.6rem;

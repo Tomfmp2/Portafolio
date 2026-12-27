@@ -95,24 +95,22 @@
   display: grid;
   place-items: center;
   width: 1.9rem;
-  height: 1.9rem;
-  margin: -0.95rem;
+  height: 1.6rem;
+  margin: -0.8rem -0.95rem;
   color: inherit;
 }
 
-.riel svg {
-  position: relative;
-  width: 1.05rem;
-  transition: transform 0.45s var(--suave);
+.riel a::before {
+  content: "";
+  width: 0.85rem;
+  height: 3px;
+  background: currentColor;
+  transition: transform 0.35s var(--suave);
 }
 
-.riel a:hover svg,
-.riel a:focus-visible svg {
-  transform: scale(1.4) rotate(-8deg);
-}
-
-.riel a[aria-current] svg {
-  transform: scale(1.15);
+.riel a:hover::before,
+.riel a:focus-visible::before {
+  transform: scaleX(2.2);
 }
 
 .riel span {
@@ -146,7 +144,7 @@
   }
 }
 
-/* A narrow window with a mouse keeps the bar, without the silhouettes. */
+/* A narrow window with a mouse keeps the bar, without the notches. */
 @media (max-width: 820px) {
   .riel {
     right: 0;

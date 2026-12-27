@@ -3,15 +3,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useLanguage } from "@/hooks/use-language";
 import { WORLDS, type WorldId } from "@/lib/worlds";
-import Shape from "./Shape";
 import css from "./rail.module.css";
 
 const reach = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
 
 /**
- * The scrollbar of the site, drawn as part of it: a line with the silhouette of
- * each world at the height where that world really starts, and a ring that marks
- * where the visitor is. The ring can be dragged and the silhouettes are links.
+ * The scrollbar of the site, drawn as part of it: a line with a notch at the
+ * height where each world really starts, and a ring that marks where the visitor
+ * is. The ring can be dragged and the notches are links with the name of the world.
  */
 export default function Rail({ current }: { current: WorldId }) {
   const { t } = useLanguage();
@@ -71,7 +70,6 @@ export default function Rail({ current }: { current: WorldId }) {
         {WORLDS.map((id) => stops[id] !== undefined && (
           <li key={id} style={{ "--sitio": stops[id] } as CSSProperties}>
             <a href={`#${id}`} aria-current={id === current ? "true" : undefined}>
-              <Shape world={id} />
               <span>{t.shell.worlds[id]}</span>
             </a>
           </li>
