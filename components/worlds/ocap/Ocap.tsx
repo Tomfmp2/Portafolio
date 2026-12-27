@@ -1,219 +1,234 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { IBM_Plex_Sans_Condensed } from "next/font/google";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { IBM_Plex_Sans } from "next/font/google";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useLanguage } from "@/hooks/use-language";
+import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
-import { pause, travel } from "@/lib/ocap/capsule";
-import { TALL, WIDE, type Station, type Stretch } from "@/lib/ocap/geometry";
+import { evening } from "@/lib/ocap/evening";
+import { Wall } from "@/lib/ocap/wall";
 import { fill } from "@/lib/text";
-import { SHAPES } from "@/lib/worlds";
-import { PipesBack, PipesFront, type StationState } from "./Pipes";
 import css from "./ocap.module.css";
 
-// The family of the real panel, in the width of an enamel sign.
-const plex = IBM_Plex_Sans_Condensed({ subsets: ["latin"], weight: ["500", "700"], variable: "--font-plex", preload: false });
+// The family of the real panel.
+const plex = IBM_Plex_Sans({ subsets: ["latin"], weight: ["500", "700"], variable: "--font-plex", preload: false });
 
-const STATIONS: Station[] = ["o", "c", "a", "p"];
-const PROVIDERS = ["Gemini", "OpenAI", "Claude", "Ollama"];
-/** Units of the drawing per second. */
-const SPEED = 1050;
-const REPLY_SPEED = 1700;
-const MAX_MESSAGE = 120;
+const MAX_MESSAGE = 90;
+/** More pixels than these do not make the concrete look any better. */
+const MAX_PIXELS = 1_800_000;
+/** On ordinary screens it is drawn a little larger, and the edges come out clean when it shrinks. */
+const MIN_RATIO = 1.2;
+/** The orb stays over the word, away from the text it would hide. */
+const ORB_FLOOR = 0.62;
+/** Above this average, in milliseconds per frame, the shadows get simpler until the machine keeps up. */
+const SLOW_FRAME = 19;
+const LEAST_DETAIL = 0.4;
+/** Screens of scroll at which the afternoon starts and the night has come. */
+const EVENING = { from: 0.85, to: 1.6 };
+const THINKING_MS = 1300;
+const LETTER_MS = 22;
+/** The word takes this share of the width, in one row and in two. */
+const FIT = { wide: 0.94, tall: 0.9 };
 
-type Note = { state: StationState; text: string };
-type Sender = "agent" | "team" | "backup";
+type Turn = { question: string; reply: string; source?: string; person?: boolean };
+
+/** Paints the word as large as it fits: in one row, or in two on a tall screen. */
+function paintWord(pen: CanvasRenderingContext2D, width: number, height: number, family: string) {
+  const tall = height > width * 1.05;
+  const rows = tall ? ["OC", "AP"] : ["OCAP"];
+  pen.font = `700 100px ${family}`;
+  pen.letterSpacing = "-3px";
+  const widest = Math.max(...rows.map((row) => pen.measureText(row).width));
+  const size = Math.min((width * (tall ? FIT.tall : FIT.wide)) / widest, (height * (tall ? 0.42 : 0.72)) / 72) * 100;
+  pen.font = `700 ${size}px ${family}`;
+  pen.letterSpacing = `${-size * 0.03}px`;
+  pen.textAlign = "center";
+  const capital = size * 0.698;
+  const gap = size * 0.1;
+  const top = height * (tall ? 0.36 : 0.415) - (rows.length * capital + (rows.length - 1) * gap) / 2;
+  rows.forEach((row, i) => pen.fillText(row, width / 2 - size * 0.015, top + capital + i * (capital + gap)));
+}
 
 export default function Ocap() {
-  const { t } = useLanguage();
-  const { ocap } = t;
+  const { t: { ocap } } = useLanguage();
   const still = useMedia(REDUCED_MOTION);
-  const tall = useMedia("(max-width: 700px)");
-  const layout = tall ? TALL : WIDE;
-
   const section = useRef<HTMLElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const capsule = useRef<HTMLDivElement>(null);
-  const memory = useRef<HTMLDivElement>(null);
-  const documents = useRef<HTMLDivElement>(null);
-  const trip = useRef<AbortController | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const near = useNear(section, "60%");
 
-  const [channel, setChannel] = useState(0);
-  const [person, setPerson] = useState(false);
-  const [provider, setProvider] = useState(0);
-  const [cut, setCut] = useState(false);
+  const [flat, setFlat] = useState(false);
+  const [cast, setCast] = useState(false);
+  const [night, setNight] = useState(false);
   const [draft, setDraft] = useState("");
-  const [asked, setAsked] = useState("");
-  const [notes, setNotes] = useState<Partial<Record<Station, Note>>>({});
-  const [reply, setReply] = useState<{ from: Sender; text: string } | null>(null);
-  const [selected, setSelected] = useState<Station>("o");
+  const [example, setExample] = useState(0);
+  const [turn, setTurn] = useState<Turn | null>(null);
+  const [said, setSaid] = useState(0);
 
-  // The levers can be moved while a message is on its way: each station reads them when it gets there.
-  const levers = useRef({ channel, person, provider, cut });
+  /** What the drawing loop reads: it lives outside React because it changes on every frame. */
+  const scene = useRef({ hour: 0, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, thinking: false, person: false });
+
   useEffect(() => {
-    levers.current = { channel, person, provider, cut };
+    scene.current.person = !!turn?.person;
+  }, [turn]);
+
+  useTravel(section, (screens, visible) => {
+    const timeline = !still && CSS.supports("animation-timeline: view()");
+    const hour = timeline ? Math.min(1, Math.max(0, (screens - EVENING.from) / (EVENING.to - EVENING.from))) : 1;
+    scene.current.hour = hour;
+    scene.current.visible = visible;
+    setNight(hour > 0.66);
   });
 
-  const send = useCallback(async (text: string) => {
-    const message = text.trim();
-    const frame = box.current;
-    const body = capsule.current;
-    if (!message || !frame || !body) return;
-    trip.current?.abort();
-    const journey = new AbortController();
-    trip.current = journey;
-    const { signal } = journey;
+  useEffect(() => {
+    const el = canvas.current;
+    const box = stage.current;
+    if (!near || !el || !box) return;
+    let wall: Wall | null = null;
+    let frame = 0;
+    let ready = false;
+    let cancelled = false;
+    let drawn = "";
+    let power = 0;
+    let detail = 1;
+    let last = 0;
+    let pace = 1000 / 60;
+    const orb = { x: 0, y: 0.4 };
 
-    const mark = (id: Station, state: StationState, note: string) => {
-      setNotes((all) => ({ ...all, [id]: { state, text: note } }));
-      setSelected(id);
+    const build = () => {
+      const { clientWidth: width, clientHeight: height } = box;
+      const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), Math.sqrt(MAX_PIXELS / (width * height)));
+      const family = getComputedStyle(box).getPropertyValue("--font-plex").split(",")[0];
+      wall?.cast(Math.round(width * ratio), Math.round(height * ratio), (pen, w, h) => paintWord(pen, w, h, family));
+      ready = false;
     };
-    const go = async (stretches: Stretch[], el: HTMLElement = body, speed = SPEED) => {
-      if (!still) await travel(el, frame, layout, stretches, speed, signal);
-    };
-    const wait = (ms: number) => pause(still ? 0 : ms, signal);
-    const hide = () => [body, memory.current, documents.current].forEach((el) => el && (el.style.visibility = "hidden"));
-    const answer = ocap.answers.find(({ ask }) => ask === message) ?? ocap.answers.find(({ match }) => new RegExp(match, "i").test(message));
 
-    hide();
-    body.dataset.lleva = "pregunta";
-    setAsked(message);
-    setReply(null);
-    setNotes({});
-    try {
-      mark("o", "active", fill(ocap.o.note, { channel: ocap.o.channels[levers.current.channel] }));
-      await go(["in", "o"]);
-      setNotes((all) => ({ ...all, o: { state: "done", text: fill(ocap.o.note, { channel: ocap.o.channels[levers.current.channel] }) } }));
-      mark("c", "active", ocap.c.note);
-      await go(["oc"]);
-      if (levers.current.person) {
-        mark("c", "done", ocap.c.personNote);
-        await go(["cDown", "team"]);
-        hide();
-        setReply({ from: "team", text: ocap.held });
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      const { hour, visible, pointer, touched, thinking, person } = scene.current;
+      if (!wall) return;
+      if (!ready) {
+        ready = wall.advance();
         return;
       }
-      await go(["cUp"]);
-      mark("c", "done", ocap.c.note);
-      await go(["ca", "bar"]);
-      mark("a", "active", ocap.a.waiting);
-      if (memory.current && documents.current) await Promise.all([go(["memory"], memory.current, 620), go(["documents"], documents.current, 620)]);
-      mark("a", "done", answer ? fill(ocap.a.note, { source: answer.source }) : ocap.a.nothing);
-      await wait(620);
-      [memory.current, documents.current].forEach((el) => el && (el.style.visibility = "hidden"));
-      const model = PROVIDERS[levers.current.provider];
-      mark("p", "active", model);
-      await go(["ap", "p"]);
-      const failed = levers.current.cut;
-      mark("p", failed ? "failed" : "done", fill(failed ? ocap.p.failed : ocap.p.note, { provider: model }));
-      await wait(failed ? 900 : 260);
-      body.dataset.lleva = failed ? "respaldo" : "respuesta";
-      await go(["reply"], body, REPLY_SPEED);
-      hide();
-      setReply(failed ? { from: "backup", text: ocap.backup } : { from: "agent", text: answer?.reply ?? ocap.unknown });
-      if (!failed && answer && "handover" in answer && answer.handover) setPerson(true);
-    } catch {
-      // A newer message, or leaving the page, cut this one short.
-    }
-  }, [layout, ocap, still]);
+      if (!visible) return;
+      const light = evening(hour);
+      const seconds = now / 1000;
+      const aspect = box.clientWidth / box.clientHeight;
+      // It wanders along the word by itself, and follows the visitor for a while after they move.
+      const following = pointer && now - touched < 2600;
+      const goal = following ? pointer : { x: aspect * (0.5 + 0.36 * Math.cos(seconds * 0.27)), y: 0.38 + 0.15 * Math.sin(seconds * 0.41) };
+      const pull = still ? 1 : following ? 0.09 : 0.022;
+      orb.x += (goal.x - orb.x) * pull;
+      orb.y += (Math.min(goal.y, ORB_FLOOR) - orb.y) * pull;
+      const breath = thinking ? 0.72 + 0.28 * Math.sin(now / 95) : 1;
+      const wanted = (person ? 0 : light.orb) * breath;
+      power += (wanted - power) * (still ? 1 : 0.12);
+      // By day nothing moves, so the last frame is still good.
+      const state = `${hour.toFixed(4)} ${power < 0.004 ? 0 : now} ${el.width}`;
+      if (state === drawn) return;
+      drawn = state;
+      // Only consecutive frames say how fast the machine is.
+      if (now - last < 120) pace += (now - last - pace) * 0.08;
+      last = now;
+      if (pace > SLOW_FRAME && detail > LEAST_DETAIL) {
+        detail = Math.max(LEAST_DETAIL, detail - 0.2);
+        pace = 1000 / 60;
+      }
+      // When a person takes over, somebody switches on the lamp of the shop.
+      const lamp = person ? 1 - power : 0;
+      wall.light({
+        sun: lamp ? [-0.52, -0.62, 0.59] : light.sun,
+        sunColour: lamp ? [0.34 * lamp, 0.37 * lamp, 0.42 * lamp] : light.sunColour,
+        sky: lamp ? [0.045, 0.052, 0.066] : light.sky,
+        orb: { ...orb, radius: Math.min(0.092, aspect * 0.13), power },
+        seconds,
+        detail,
+      });
+      setCast(true);
+    };
 
-  useEffect(() => () => trip.current?.abort(), []);
+    const watcher = new ResizeObserver(build);
+    const family = getComputedStyle(box).getPropertyValue("--font-plex").split(",")[0];
+    document.fonts.load(`700 100px ${family}`, "OCAP").catch(() => undefined).then(() => {
+      if (cancelled) return;
+      wall = Wall.create(el);
+      if (!wall) return setFlat(true);
+      orb.x = (box.clientWidth / box.clientHeight) * 0.8;
+      watcher.observe(box);
+      frame = requestAnimationFrame(draw);
+    });
+    return () => {
+      cancelled = true;
+      watcher.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [near, still]);
 
-  // The first message sends itself, so the tubes are already working when the visitor arrives.
-  const greeted = useRef(false);
-  useTravel(section, (screens, visible) => {
-    const flat = still || !CSS.supports("animation-timeline: view()");
-    if (greeted.current || !visible || screens < (flat ? -0.4 : 0.72)) return;
-    greeted.current = true;
-    void send(ocap.answers[0].ask);
-  });
+  // The header lives outside of this world, and its ink has to follow the light.
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-noche", night);
+    return () => document.documentElement.removeAttribute("data-noche");
+  }, [night]);
+
+  const ask = useCallback((text: string) => {
+    const question = text.trim();
+    const answer = ocap.answers.find(({ ask }) => ask === question) ?? ocap.answers.find(({ match }) => new RegExp(match, "i").test(question));
+    setTurn({ question, reply: answer?.reply ?? ocap.unknown, source: answer?.source, person: !!answer && "person" in answer });
+    setSaid(0);
+    setExample((i) => (i + 1) % ocap.answers.length);
+  }, [ocap]);
+
+  // The agent thinks for a moment and then writes, letter by letter.
+  useEffect(() => {
+    if (!turn || said >= turn.reply.length) return;
+    scene.current.thinking = said === 0 && !turn.person;
+    const timer = setTimeout(() => {
+      scene.current.thinking = false;
+      setSaid(still ? turn.reply.length : said + 1);
+    }, said === 0 && !still ? THINKING_MS : LETTER_MS);
+    return () => clearTimeout(timer);
+  }, [turn, said, still]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void send(draft);
+    ask(draft || ocap.answers[example].ask);
     setDraft("");
   };
 
-  const states = Object.fromEntries(STATIONS.map((id) => [id, notes[id]?.state])) as Partial<Record<Station, StationState>>;
-  const controls: Record<Station, ReactNode> = {
-    o: (
-      <fieldset className={css.opciones}>
-        <legend className="solo-lector">{ocap.o.name}</legend>
-        {ocap.o.channels.map((name, i) => (
-          <label key={name}><input type="radio" name="canal" checked={channel === i} onChange={() => setChannel(i)} /><span>{name}</span></label>
-        ))}
-      </fieldset>
-    ),
-    c: <label className={css.palanca}><input type="checkbox" role="switch" checked={person} onChange={(event) => setPerson(event.target.checked)} /><span>{ocap.c.person}</span></label>,
-    a: null,
-    p: (
-      <>
-        <fieldset className={css.opciones}>
-          <legend className="solo-lector">{ocap.p.name}</legend>
-          {PROVIDERS.map((name, i) => (
-            <label key={name}><input type="radio" name="proveedor" checked={provider === i} onChange={() => setProvider(i)} /><span>{name}</span></label>
-          ))}
-        </fieldset>
-        <label className={css.palanca}><input type="checkbox" role="switch" checked={cut} onChange={(event) => setCut(event.target.checked)} /><span>{ocap.p.cut}</span></label>
-      </>
-    ),
+  const follow = (event: PointerEvent) => {
+    const box = stage.current?.getBoundingClientRect();
+    if (!box || still) return;
+    scene.current.pointer = { x: (event.clientX - box.left) / box.height, y: (event.clientY - box.top) / box.height };
+    scene.current.touched = performance.now();
   };
 
+  const finished = turn && said >= turn.reply.length;
   return (
     <section ref={section} className={`mundo ${css.mundo} ${plex.variable}`} data-mundo="ocap" aria-labelledby="ocap-titulo">
       <span id="ocap" className="ancla" />
-      <div className={`escena ${css.escena}`}>
-        <svg className={css.globo} viewBox="0 0 48 48" aria-hidden="true"><path d={SHAPES.ocap} /></svg>
-        <div className={css.fondo} aria-hidden="true" />
+      <div ref={stage} className={`escena ${css.escena}`} data-noche={night || undefined} onPointerMove={follow} onPointerDown={follow}>
+        <div className={css.muro}>
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={cast || undefined} />
+          <h2 id="ocap-titulo" className={flat ? css.plano : "solo-lector"}>{ocap.title}</h2>
 
-        <div className={css.sala}>
-          <header className={css.entrada}>
-            <h2 id="ocap-titulo" className="solo-lector">{ocap.title}</h2>
-            <p>{ocap.intro} <span>{ocap.invite}</span> <a href={links.ocap} target="_blank" rel="noreferrer">{ocap.code}</a></p>
-          </header>
+          <p className={css.frase}>{ocap.intro}</p>
 
-          <div className={css.central} style={{ "--razon": layout.width / layout.height } as CSSProperties}>
-            <div ref={box} className={css.tubos}>
-              <PipesBack layout={layout} states={states} />
-              <div ref={memory} className={css.papel} aria-hidden="true" />
-              <div ref={documents} className={css.papel} aria-hidden="true" />
-              <div ref={capsule} className={css.capsula} aria-hidden="true"><span>{asked}</span></div>
-              <PipesFront layout={layout} />
-              {/* On a phone there is room for one sign: touching a letter brings its own. */}
-              <div className={css.letras} role="group" aria-label={ocap.stations}>
-                {STATIONS.map((id) => <button key={id} type="button" aria-pressed={selected === id} aria-label={ocap[id].name} onClick={() => setSelected(id)} />)}
-              </div>
+          <form className={css.agente} onSubmit={submit} inert={!night}>
+            <div role="status">
+              {turn && <p className={css.pregunta}>{turn.question}</p>}
+              {turn && <p className={css.respuesta} aria-label={finished ? turn.reply : undefined}>{turn.reply.slice(0, said)}</p>}
+              {finished && <p className={css.fuente}>{turn.person ? ocap.person : turn.source ? fill(ocap.source, { source: turn.source }) : ocap.noSource}</p>}
             </div>
-            <ol className={css.placas}>
-              {STATIONS.map((id) => (
-                <li key={id} data-estado={states[id]} data-elegida={selected === id || undefined}>
-                  <h3>{ocap[id].name}</h3>
-                  <p>{ocap[id].text}</p>
-                  {controls[id]}
-                  <output>{notes[id]?.text ?? (id === "a" ? ocap.a.waiting : "")}</output>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div className={css.chat}>
-            <form onSubmit={submit}>
-              <label htmlFor="mensaje">{ocap.label}</label>
-              <div className={css.escribir}>
-                <input id="mensaje" aria-label={ocap.label} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={tall ? ocap.label : ocap.placeholder} maxLength={MAX_MESSAGE} autoComplete="off" enterKeyHint="send" />
-                <button type="submit" aria-label={ocap.send}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.200 21 3l-6.500 18-3.700-7.800z" /></svg></button>
-              </div>
-              <p className={css.pruebas}>
-                {ocap.answers.map(({ ask }) => <button key={ask} type="button" onClick={() => void send(ask)}>{ask}</button>)}
-              </p>
-            </form>
-            <div className={css.respuesta} data-de={reply?.from} role="status">
-              {reply ? <><strong>{ocap.from[reply.from]}</strong><p>{reply.text}</p></> : <p>{asked ? `«${asked}»` : ocap.empty}</p>}
+            <div className={css.escribir}>
+              <input aria-label={ocap.label} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={ocap.answers[example].ask} maxLength={MAX_MESSAGE} autoComplete="off" enterKeyHint="send" />
+              <button type="submit" aria-label={ocap.send}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 11.500 12 4.500l7 7" /></svg></button>
             </div>
-            <p className={css.honesto}>{ocap.honest}</p>
-          </div>
+          </form>
+
+          <a className={css.codigo} href={links.ocap} target="_blank" rel="noreferrer">{ocap.code}</a>
         </div>
       </div>
     </section>
