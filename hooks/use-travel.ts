@@ -29,8 +29,9 @@ export function useTravel(section: RefObject<HTMLElement | null>, onTravel: (scr
     const ask = () => {
       if (visible) frame ||= requestAnimationFrame(read);
     };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+    const observer = new IntersectionObserver((entries) => {
+      // A busy page gets several notices at once: only the last one still holds.
+      visible = entries[entries.length - 1].isIntersecting;
       read();
     });
     observer.observe(el);
