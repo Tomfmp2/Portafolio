@@ -16,12 +16,23 @@
   pointer-events: auto;
 }
 
-/* Worlds that change from light to dark while they are on stage: see hooks/use-dark-world.ts. */
+/* Worlds that change from light to dark while they are on stage: see hooks/use-header.ts. */
 :global(.oscuro-ocap) .cabecera[data-mundo="ocap"],
 :global(.oscuro-feria) .cabecera[data-mundo="feria"],
 :global(.oscuro-taller) .cabecera[data-mundo="taller"],
 :global(.oscuro-trayectoria) .cabecera[data-mundo="trayectoria"] {
   --color: #f5f5f5;
+}
+
+.marca,
+.abrir,
+.idioma {
+  transition: opacity 0.25s, visibility 0.25s;
+}
+
+:global(.texto-arriba) .cabecera > :is(.marca, .abrir, .idioma) {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .marca {

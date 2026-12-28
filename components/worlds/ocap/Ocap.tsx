@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerE
 import { IBM_Plex_Sans } from "next/font/google";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
-import { useDarkWorld } from "@/hooks/use-dark-world";
+import { useDarkWorld } from "@/hooks/use-header";
 import { useLanguage } from "@/hooks/use-language";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";

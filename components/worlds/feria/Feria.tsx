@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
-import { useDarkWorld } from "@/hooks/use-dark-world";
+import { useDarkWorld } from "@/hooks/use-header";
 import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type 
 import { Overpass } from "next/font/google";
 import Phrase from "@/components/shell/Phrase";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
-import { useDarkWorld } from "@/hooks/use-dark-world";
+import { useDarkWorld } from "@/hooks/use-header";
 import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";

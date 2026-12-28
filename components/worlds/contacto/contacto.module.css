@@ -1,12 +1,21 @@
-.escena {
+/* Nothing comes after it, so on a small screen it can be longer than the others: the end of the scroll shows its end. */
+section.mundo {
+  height: auto;
+  min-height: 100svh;
+}
+
+div.escena {
+  height: auto;
+  min-height: 100svh;
   color: var(--tinta);
 }
 
 .arena {
-  position: absolute;
-  inset: 0;
+  position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(var(--palabra), 1fr) auto;
+  min-height: 100svh;
+  --palabra: 7rem;
   padding: 4.2rem var(--margen) 2.2rem;
   background: var(--naranja);
   isolation: isolate;
@@ -48,7 +57,7 @@
   position: relative;
   display: grid;
   gap: 0.95rem;
-  font-size: clamp(1.4rem, 2.15vw, 2.7rem);
+  font-size: clamp(1.25rem, 2.15vw, 2.7rem);
   font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -175,6 +184,35 @@
 
   .palabra {
     font-size: 17vw;
+  }
+}
+
+/* On a phone the message has a row of its own, as wide as the page. */
+@media (max-width: 560px) {
+  .pagina form {
+    gap: 0.85rem;
+    font-size: clamp(1.15rem, 6vw, 1.5rem);
+  }
+
+  .renglon[data-campo="message"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .renglon textarea {
+    max-height: 2.4em;
+  }
+}
+
+/* A phone lying down. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .arena {
+    --palabra: 42svh;
+    row-gap: 1.2rem;
+    padding-top: 3.4rem;
+  }
+
+  .pagina form {
+    font-size: 1.3rem;
   }
 }
 

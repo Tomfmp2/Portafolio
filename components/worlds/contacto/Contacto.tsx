@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "
 import { Playwrite_CO } from "next/font/google";
 import Phrase from "@/components/shell/Phrase";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
+import { useTextOnTop } from "@/hooks/use-header";
 import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useMessage, type Field } from "@/hooks/use-message";
@@ -11,8 +12,8 @@ import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
 import { PASS, STAY, Sand, type Point, type Rect } from "@/lib/contacto/sand";
-import { PACE, paceOf } from "@/lib/pace";
 import { everyFrame } from "@/lib/frames";
+import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
 import css from "./contacto.module.css";
 
@@ -27,6 +28,8 @@ const GUST = 0.9;
 const GUST_PAST = 330;
 /** Half the width of the furrows, in pixels: of a pointer that goes by, of one that presses, and under a field. */
 const HALF = { hover: 4.5, press: 13, line: 2, focus: 5 };
+/** Height of the header, in pixels. */
+const HEADER = 56;
 /** Room between a field and its line, in pixels. */
 const UNDER = 7;
 /** Pixels per second that the wind takes from the furrows of the visitor. */
@@ -61,6 +64,8 @@ export default function Contacto() {
   const [painted, setPainted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [drawn, setDrawn] = useState(false);
+  const [onTop, setOnTop] = useState(false);
+  useTextOnTop(onTop);
 
   const word = status === "sent" && sent ? fill(contacto.thanks, { name: sent.name.split(" ")[0].slice(0, 14) }) : contacto.word;
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
@@ -74,6 +79,7 @@ export default function Contacto() {
     const timeline = !still && CSS.supports("animation-timeline: view()");
     state.visible = visible;
     if (visible && (!timeline || screens > ARRIVES)) state.arrived = true;
+    setOnTop(place.current!.getBoundingClientRect().bottom < HEADER);
     const t = timeline ? Math.min(1, Math.max(0, (screens - LANDING.from) / (LANDING.to - LANDING.from))) : 1;
     // It slows down as it lands.
     const landed = 1 - (1 - t) ** 2;
@@ -94,7 +100,7 @@ export default function Contacto() {
     let cancelled = false;
     let spread = false;
     /** The word on the sand, and how far the finger and the wind have gone, from 0 to 1. */
-    const writing = { word: "", ready: false, written: 0, erased: 0, preparing: false };
+    const writing = { word: "", ready: false, written: 0, erased: 0, preparing: false, read: "" };
 
     const inside = (part: Element): Rect => {
       const { left, top, width, height } = part.getBoundingClientRect();
@@ -126,8 +132,8 @@ export default function Contacto() {
       sand!.prepare(wanted).then((done) => {
         writing.preparing = false;
         if (!done || cancelled) return;
-        // The first time on this screen it is written; after a change of size, it is already there.
-        Object.assign(writing, { word: wanted, ready: true, erased: 0, written: still ? 1 : 0 });
+        // It is only written once: after a change of size, it is already there.
+        Object.assign(writing, { word: wanted, ready: true, erased: 0, written: still || writing.read === wanted ? 1 : 0 });
         scene.current.stale = true;
       });
     };
@@ -148,6 +154,7 @@ export default function Contacto() {
         moved = true;
       } else if (writing.written < 1 && state.arrived) {
         writing.written = Math.min(1, writing.written + seconds / WRITING);
+        if (writing.written === 1) writing.read = writing.word;
         moved = true;
       }
       if (state.relined) {
@@ -252,7 +259,7 @@ export default function Contacto() {
   );
 
   return (
-    <section ref={section} className={`mundo ${playwrite.variable}`} style={paceOf("contacto")} data-mundo="contacto" aria-labelledby="contacto-titulo" onPointerDown={touch} onPointerMove={touch} onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
+    <section ref={section} className={`mundo ${css.mundo} ${playwrite.variable}`} style={paceOf("contacto")} data-mundo="contacto" aria-labelledby="contacto-titulo" onPointerDown={touch} onPointerMove={touch} onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
       <span id="contacto" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
         <div className={css.arena} data-mano={drawn || flat ? undefined : contacto.hand}>
