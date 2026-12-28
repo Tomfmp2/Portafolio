@@ -34,6 +34,8 @@ const HANDOVER = [0.86, 0.96];
 const FREED = 0.3;
 /** Milliseconds that the exhaust goes on smoking after the last thing that the visitor did, and between two drawings meanwhile. */
 const IDLE = { lasts: 25_000, every: 32 };
+/** Part of the height of the stage at which the road has nothing written on it. */
+const EMPTY_ROAD = 0.91;
 /** Part of the way to the sun after which it is under the header. */
 const DAZZLED = 0.66;
 
@@ -222,7 +224,8 @@ export default function Trayectoria() {
             type="button"
             className={css.luces}
             aria-label={trayectoria.lights}
-            data-mano={tried || flat || !arrived ? undefined : trayectoria.lights}
+            data-mano={tried || !painted || flat || !arrived ? undefined : trayectoria.lights}
+            data-mano-alto={EMPTY_ROAD}
             onPointerDown={() => lights(true)}
             onPointerUp={() => lights(false)}
             onPointerLeave={() => lights(false)}

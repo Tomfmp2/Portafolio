@@ -262,7 +262,7 @@ export default function Contacto() {
     <section ref={section} className={`mundo ${css.mundo} ${playwrite.variable}`} style={paceOf("contacto")} data-mundo="contacto" aria-labelledby="contacto-titulo" onPointerDown={touch} onPointerMove={touch} onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
       <span id="contacto" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
-        <div className={css.arena} data-mano={drawn || flat ? undefined : contacto.hand}>
+        <div className={css.arena} data-mano={drawn || !painted || flat ? undefined : contacto.hand}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
           <h2 id="contacto-titulo" className="solo-lector">{contacto.word}</h2>
           <div ref={place} className={css.palabra} aria-hidden="true">{flat && word}</div>

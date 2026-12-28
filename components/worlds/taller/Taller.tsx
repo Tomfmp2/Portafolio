@@ -29,6 +29,8 @@ const STATES_AT = [1.9, 2.4, 2.9, 3.4, 3.9, 4.4];
 const IN_PLACE = 0.73;
 /** Everything that can be stamped under the letters, in both languages. */
 const LINES = [...new Set(Object.values(content).flatMap(({ taller }) => taller.steps.map(({ line }) => line)))];
+/** On a touch screen, what the line does is said over its top edge, in parts of its height, so that it can still be read. */
+const ABOVE_LINE = -0.16;
 /** How far the lamps swing with the pointer, and with the scroll where there is none. */
 const SWING = { x: 0.8, y: 0.5, scroll: 0.45 };
 /** From there on the plate belongs to the next world, and it is not drawn again. */
@@ -135,9 +137,9 @@ export default function Taller() {
       if (cancelled) return;
       metal = Plate.create(el, family, LINES, press.marks);
       if (!metal) return setFlat(true);
+      metal.onCut = (mark) => { scene.current.stale ||= press.marks.includes(mark); };
       watcher.observe(box);
       stop = everyFrame(draw, () => setFlat(true));
-      metal.onCut = (mark) => { scene.current.stale ||= press.marks.includes(mark); };
     });
     return () => {
       cancelled = true;
@@ -207,6 +209,7 @@ export default function Taller() {
               spellCheck={false}
               enterKeyHint="done"
               data-mano={known.plate ? undefined : taller.plate}
+              data-mano-alto="no"
               onFocus={(event) => start(event.currentTarget)}
               onInput={write}
               onKeyDown={finish}
@@ -214,7 +217,7 @@ export default function Taller() {
             />
           </div>
 
-          <button ref={line} type="button" className={css.renglon} aria-label={taller.next} data-mano={known.line ? undefined : taller.next} onClick={advance}>
+          <button ref={line} type="button" className={css.renglon} aria-label={taller.next} data-mano={known.line ? undefined : taller.next} data-mano-alto={ABOVE_LINE} onClick={advance}>
             {flat && steps[step].line}
           </button>
           <p className={css.frase} aria-live="polite">

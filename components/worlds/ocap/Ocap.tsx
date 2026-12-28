@@ -257,7 +257,7 @@ export default function Ocap() {
     <section ref={section} className={`mundo ${plex.variable}`} style={paceOf("ocap")} data-mundo="ocap" aria-labelledby="ocap-titulo">
       <span id="ocap" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`} data-noche={night || undefined} data-plana={flat || undefined} onPointerMove={follow} onPointerDown={follow}>
-        <div className={css.muro} data-mano={flat || still || known[night ? "night" : "day"] ? undefined : ocap.hand[night ? "night" : "day"]}>
+        <div className={css.muro} data-mano={!cast || flat || still || known[night ? "night" : "day"] ? undefined : ocap.hand[night ? "night" : "day"]}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={cast || undefined} />
           <h2 id="ocap-titulo" className={flat ? css.plano : "solo-lector"}>{ocap.title}</h2>
 

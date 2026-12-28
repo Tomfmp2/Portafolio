@@ -5,6 +5,11 @@ import css from "./hand.module.css";
 
 /** Milliseconds that the hint is over a thing where there is no pointer to go with. */
 const SAID_MS = 4200;
+/** On a touch screen it is said over the middle of the thing, or at the part of its height that the thing asks for. One that says "no" already has a label. */
+const spotOf = (thing: HTMLElement) => {
+  const { left, top, width, height } = thing.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height * Number(thing.dataset.manoAlto ?? 0.5), width };
+};
 /** With less room than this at its right, in pixels, it goes to the left of the pointer. */
 const ROOM = 260;
 /** Brightness of an ink, from 0 to 255, over which what is written on it has to be dark. */
@@ -87,15 +92,16 @@ export default function Hand() {
     const rest = () => {
       if (mouse.x >= 0 || !matchMedia("(pointer: coarse)").matches) return;
       const thing = [...document.querySelectorAll<HTMLElement>("[data-mano]")].find((one) => {
-        const { left, top, width, height } = one.getBoundingClientRect();
+        const { x, y, width } = spotOf(one);
         const text = one.dataset.mano;
-        return text && !told.has(text) && document.elementFromPoint(left + width / 2, top + height / 2)?.closest("[data-mano]") === one;
+        // It would hide a thing that is smaller than what it says.
+        return text && one.dataset.manoAlto !== "no" && !told.has(text) && width > ROOM && document.elementFromPoint(x, y)?.closest("[data-mano]") === one;
       });
       if (!thing?.dataset.mano) return;
-      const { left, top, width, height } = thing.getBoundingClientRect();
+      const { x, y } = spotOf(thing);
       told.add(thing.dataset.mano);
       el.dataset.dedo = "";
-      place(left + width / 2, top + height / 2);
+      place(x, y);
       say(thing, thing.dataset.mano);
       clearTimeout(timer);
       timer = window.setTimeout(hush, SAID_MS);
