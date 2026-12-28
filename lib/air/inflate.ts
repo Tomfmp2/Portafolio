@@ -37,6 +37,38 @@ const SOR_SWEEPS = 90;
 /** Rings between the inner mesh and the rim, as a fraction of the way in. */
 const RINGS = [0.62, 0.32, 0.12, 0.025, 0];
 const MAX_DISCS = 9;
+/** How round the corners are, in em. Air does not reach into a sharp one. */
+const ROUND = 0.026;
+
+/**
+ * The letter without its sharp corners. Once it is blurred, its edge goes on where it was along every
+ * straight line and is only further in at the corners, so the outline is taken again from there.
+ */
+function roundCorners(alpha: Uint8Array, width: number, height: number, spread: number) {
+  // Three averages in a row are as good as a bell curve, and cost the same however wide they are.
+  const reach = Math.max(1, Math.round((Math.sqrt(4 * spread * spread + 1) - 1) / 2));
+  const size = 2 * reach + 1;
+  let from = Float32Array.from(alpha, (value) => value / 255);
+  let to = new Float32Array(from.length);
+  const average = (first: number, step: number, length: number) => {
+    let sum = 0;
+    for (let k = 0; k < Math.min(reach, length); k++) sum += from[first + k * step];
+    for (let k = 0; k < length; k++) {
+      if (k + reach < length) sum += from[first + (k + reach) * step];
+      if (k - reach - 1 >= 0) sum -= from[first + (k - reach - 1) * step];
+      to[first + k * step] = sum / size;
+    }
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < height; y++) average(y * width, 1, width);
+    [from, to] = [to, from];
+    for (let x = 0; x < width; x++) average(x, width, height);
+    [from, to] = [to, from];
+  }
+  // As steep as an edge that takes a single pixel.
+  const steep = spread * Math.sqrt(2 * Math.PI);
+  return Uint8Array.from(from, (value) => 255 * Math.min(1, Math.max(0, (value - 0.5) * steep + 0.5)));
+}
 
 /** Solves ∇²u = -4 inside the glyph with u = 0 exactly on the (sub-pixel) outline. */
 function solvePressure(distance: Float32Array, width: number, height: number) {
@@ -141,7 +173,7 @@ function coverWithDiscs(distance: Float32Array, width: number, height: number) {
 
 export function inflate(mask: GlyphMask): InflatedGlyph {
   const { width, height, em, step } = mask;
-  const distance = signedDistance(mask.alpha, width, height);
+  const distance = signedDistance(roundCorners(mask.alpha, width, height, ROUND * em), width, height);
   const u = solvePressure(distance, width, height);
   extendOutside(u, distance, width, height);
   const slope = gradients(u, width, height, 3);
