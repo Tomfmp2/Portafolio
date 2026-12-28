@@ -9,6 +9,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
+import { everyFrame } from "@/lib/frames";
 import { ORB, evening, orbRadius, sunAt } from "@/lib/ocap/evening";
 import { Wall } from "@/lib/ocap/wall";
 import { PACE, paceOf } from "@/lib/pace";
@@ -115,7 +116,7 @@ export default function Ocap() {
     const box = stage.current;
     if (!near || !el || !box) return;
     let wall: Wall | null = null;
-    let frame = 0;
+    let stop = () => {};
     let ready = false;
     let cancelled = false;
     let drawn = "";
@@ -137,7 +138,6 @@ export default function Ocap() {
     };
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const { hour, peel, rise, leaving, covered, visible, pointer, touched, thinking, person } = scene.current;
       if (!wall) return;
       if (!ready) {
@@ -198,13 +198,13 @@ export default function Ocap() {
       if (!wall) return setFlat(true);
       orb.x = (box.clientWidth / box.clientHeight) * 0.8;
       watcher.observe(box);
-      frame = requestAnimationFrame(draw);
+      stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {
       cancelled = true;
       wall?.dispose();
       watcher.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [near, still, restarts]);
 

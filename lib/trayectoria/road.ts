@@ -55,6 +55,8 @@ export class Road {
   private readonly meshes: { none: Mesh; bank: Mesh; rail: Mesh; town?: Mesh; valley?: Mesh; hill?: Mesh };
   private photo: ImageBitmap | null = null;
   private told = false;
+  /** Why it will never be ready, if something that it needs did not arrive. */
+  private failure: unknown = null;
   private disposed = false;
   /** Called each time that there is something new to draw. */
   onPainted = () => {};
@@ -91,10 +93,11 @@ export class Road {
     this.keep("words", gl.createTexture()!, gl.LINEAR);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, WORD.width, WORD.height * this.words.length);
     void this.paintWords(family);
-    void this.load(far);
+    this.load(far).catch((reason) => { this.failure = reason; });
   }
 
   get ready() {
+    if (this.failure) throw this.failure;
     return Boolean(this.meshes.hill) && this.vehicle.ready && this.painted.size > 0 && this.programs.every((shader) => shader.ready);
   }
 

@@ -12,6 +12,7 @@ import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
 import { PASS, STAY, Sand, type Point, type Rect } from "@/lib/contacto/sand";
 import { PACE, paceOf } from "@/lib/pace";
+import { everyFrame } from "@/lib/frames";
 import { fill } from "@/lib/text";
 import css from "./contacto.module.css";
 
@@ -88,7 +89,7 @@ export default function Contacto() {
     if (!near || !el || !box) return;
     const family = getComputedStyle(box).getPropertyValue("--font-playwrite").split(",")[0];
     let sand: Sand | null = null;
-    let frame = 0;
+    let stop = () => {};
     let last = 0;
     let cancelled = false;
     let spread = false;
@@ -132,7 +133,6 @@ export default function Contacto() {
     };
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const seconds = Math.min(0.05, (now - last) / 1000);
       last = now;
       const state = scene.current;
@@ -187,14 +187,14 @@ export default function Contacto() {
       resized.observe(box);
       grown.observe(page.current!);
       box.querySelectorAll("[data-surco]").forEach((field) => grown.observe(field));
-      frame = requestAnimationFrame(draw);
+      stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {
       cancelled = true;
       sand?.dispose();
       resized.disconnect();
       grown.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [near, restarts, still]);
 

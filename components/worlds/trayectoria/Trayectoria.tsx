@@ -9,6 +9,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
+import { everyFrame } from "@/lib/frames";
 import { PACE, paceOf } from "@/lib/pace";
 import { Steady } from "@/lib/steady";
 import { DAWN, Drive, TOWARDS_SUN, closestStop, gapAt, screensOf } from "@/lib/trayectoria/drive";
@@ -86,7 +87,7 @@ export default function Trayectoria() {
     // The world before this one is a plate that fills the screen: here it turns out to be on a car.
     const before = section.current?.previousElementSibling?.querySelector<HTMLElement>(".escena > :first-child");
     let road: Road | null = null;
-    let frame = 0;
+    let stop = () => {};
     let last = 0;
     let drawn = 0;
     let cancelled = false;
@@ -101,7 +102,6 @@ export default function Trayectoria() {
     };
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const seconds = Math.min(0.05, (now - last) / 1000);
       last = now;
       const state = scene.current;
@@ -175,13 +175,13 @@ export default function Trayectoria() {
       if (!road) return setFlat(true);
       road.onPainted = () => { scene.current.stale = true; };
       watcher.observe(box);
-      frame = requestAnimationFrame(draw);
+      stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {
       cancelled = true;
       road?.dispose();
       watcher.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
       if (before) before.style.transform = before.style.transformOrigin = "";
     };
   }, [near, drive, springs, steady, restarts, still, finished]);

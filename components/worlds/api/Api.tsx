@@ -11,6 +11,7 @@ import { BLANK, facesOf, paperOf, plateFaces } from "@/lib/api/faces";
 import { Reel, type Face } from "@/lib/api/reel";
 import { links } from "@/lib/content";
 import { buySeat, readCabin, type Answer } from "@/lib/flight/client";
+import { everyFrame } from "@/lib/frames";
 import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
 import { anybody } from "../fonts";
@@ -173,7 +174,7 @@ export default function Api() {
     if (!near || !el || !box || !button) return;
     const drums = Drums.create(el);
     if (!drums) return setFlat(true);
-    let frame = 0;
+    let stop = () => {};
     let last = 0;
     let to = { left: 0, top: 0, width: 1, height: 1 };
 
@@ -188,7 +189,6 @@ export default function Api() {
     };
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const seconds = Math.min(0.05, (now - last) / 1000);
       last = now;
       const state = scene.current;
@@ -215,12 +215,12 @@ export default function Api() {
     document.fonts.load(`900 100px ${family}`, "0123456789").catch(() => undefined).then(() => {
       if (cancelled) return;
       watcher.observe(box);
-      frame = requestAnimationFrame(draw);
+      stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {
       cancelled = true;
       watcher.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [near, reels, restarts]);
 

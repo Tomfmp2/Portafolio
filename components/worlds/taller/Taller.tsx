@@ -8,6 +8,7 @@ import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { content, links } from "@/lib/content";
+import { everyFrame } from "@/lib/frames";
 import { PACE, paceOf } from "@/lib/pace";
 import { TOTAL } from "@/lib/taller/invoice";
 import { Plate, type Box } from "@/lib/taller/plate";
@@ -84,7 +85,7 @@ export default function Taller() {
     if (!near || !el || !box) return;
     const family = getComputedStyle(box).getPropertyValue("--font-barlow").split(",")[0];
     let metal: Plate | null = null;
-    let frame = 0;
+    let stop = () => {};
     let last = 0;
     let cancelled = false;
 
@@ -107,7 +108,6 @@ export default function Taller() {
     };
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const seconds = Math.min(0.05, (now - last) / 1000);
       last = now;
       const state = scene.current;
@@ -136,13 +136,13 @@ export default function Taller() {
       metal = Plate.create(el, family, LINES, press.marks);
       if (!metal) return setFlat(true);
       watcher.observe(box);
-      frame = requestAnimationFrame(draw);
+      stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {
       cancelled = true;
       metal?.dispose();
       watcher.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [near, press, restarts, still]);
 
