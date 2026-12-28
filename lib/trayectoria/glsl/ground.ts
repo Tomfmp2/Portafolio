@@ -235,6 +235,11 @@ void main() {
   o_colour = seen(colour, cover);
 }`;
 
+/** Height of the bank, cut into the mountain: how far up its steep part, and then how far across the flat one, where the trees are. */
+export const CUT = `
+float cut(float steep, float flat_) { return steep * steep * 1.1 + steep * 1.5 + flat_ * 1.3; }
+`;
+
 /** Things that go along the road: the bank on the left and the guard rail on the right. */
 export const ALONG = `${SCENE}
 /** Metres ahead, and from the foot to the top. */
@@ -243,7 +248,7 @@ uniform int u_kind;
 out vec3 v_spot;
 out float v_rise;
 uniform sampler2D u_chance;
-${PLACE}
+${PLACE}${CUT}
 float bump(vec2 p) {
   vec2 f = fract(p);
   return textureLod(u_chance, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).x - 0.5;
@@ -252,10 +257,9 @@ void main() {
   float z = a_spot.x, rise = a_spot.y, along = z + drive.x;
   vec3 at = vec3(${ROAD.rail.toFixed(2)}, rise * 0.86, z);
   if (u_kind == 1) {
-    // Cut into the mountain: steep first, and flatter where the trees are.
     float steep = min(rise * 1.7, 1.0), flat_ = max(rise - 0.59, 0.0) / 0.41;
     at.x = ${ROAD.bank.toFixed(2)} - 0.15 + steep * 2.1 + flat_ * 7.0 + bump(vec2(along * 0.22, rise * 3.0)) * 1.2 * steep;
-    at.y = steep * steep * 1.1 + steep * 1.5 + flat_ * 1.3 + (bump(vec2(along * 0.31 + 9.0, rise * 4.0)) * 1.1 + bump(vec2(along * 1.3, rise * 9.0)) * 0.35) * steep;
+    at.y = cut(steep, flat_) + (bump(vec2(along * 0.31 + 9.0, rise * 4.0)) * 1.1 + bump(vec2(along * 1.3, rise * 9.0)) * 0.35) * steep;
   }
   v_spot = at;
   v_rise = rise;

@@ -3,7 +3,8 @@ import { ROAD } from "./glsl/ground";
 /** Each plant in the picture: left, top, width and height in pixels, and how many metres wide it is. */
 const PIECES = {
   tree: [0, 0, 464, 496, 4.65],
-  gnarled: [464, 0, 560, 456, 4.45],
+  // Without the flat stone on which it was modelled.
+  gnarled: [464, 0, 560, 438, 4.45],
   bushA: [120, 496, 240, 312, 2.02],
   bushB: [360, 496, 208, 284, 1.62],
   bushC: [568, 456, 236, 264, 1.68],
@@ -14,6 +15,8 @@ const PIECES = {
   tallB: [572, 870, 452, 154, 1.75],
 } as const;
 type Piece = keyof typeof PIECES;
+/** The lamps fall squarely on a bush and hardly touch the slope behind it: with all that light it would look cut out. */
+const GLARE = { bushes: 0.42, others: 1 };
 
 /** Numbers of each plant: where it stands, how big it is and where its picture is. */
 export const PLANT_FLOATS = 11;
@@ -41,7 +44,7 @@ export function plantsBetween(from: number, to: number) {
   const put = (piece: Piece, x: number, foot: number, z: number, scale: number, dry = roll()) => {
     const [left, top, width, height, metres] = PIECES[piece];
     const half = (metres * scale) / 2;
-    plants.push({ x, z, numbers: [x, foot, z, dry, roll() < 0.5 ? half : -half, half * 2 * (height / width), 0, left, top, width, height] });
+    plants.push({ x, z, numbers: [x, foot, z, dry, roll() < 0.5 ? half : -half, half * 2 * (height / width), piece.startsWith("bush") ? GLARE.bushes : GLARE.others, left, top, width, height] });
   };
   const every = (step: number, plant: (z: number) => void) => {
     for (let z = from + roll(0, step); z < to; z += step * roll(0.55, 1.45)) plant(z);
