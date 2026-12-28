@@ -304,7 +304,7 @@ export class Show {
     const parted = ease(span(screens, PARTING));
     this.soft = 1 - ease(clamp(parted * 1.6));
     const spark = scene === "sky" ? clamp(k * 3 - 2) : before === "sky" ? clamp(1 - k * 2.5) : 0;
-    const lamps = scene === "sky" ? clamp(1 - k * 1.6) : before === "sky" ? clamp(k * 2.2 - 1.2) : 1;
+    const lamps = scene === "sky" ? clamp(1 - k * 1.6) : before === "sky" ? clamp(k * 2.4 - 0.85) : 1;
     const answer = scene === "answer" ? k : 0;
     for (let lamp = 0; lamp < LAMPS; lamp++) {
       const at = lamp * 3, side = lamp - 1;

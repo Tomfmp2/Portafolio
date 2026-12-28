@@ -127,10 +127,17 @@
   transition: opacity 0.35s, visibility 0.35s, transform 0.3s var(--suave), box-shadow 0.3s var(--suave);
 }
 
-.accion button:hover,
-.accion button:focus-visible {
+.accion button:is(:hover, :focus-visible) {
   transform: translateY(-0.4rem);
   box-shadow: 0 0.45rem 0 var(--magenta), -0.5rem 0.75rem 0 var(--amarillo), 0.5rem 0.75rem 0 var(--cian);
+}
+
+/* A finger leaves no pointer over it. */
+@media (hover: none) {
+  .accion button:hover:not(:focus-visible) {
+    transform: none;
+    box-shadow: none;
+  }
 }
 
 .accion button:active {
