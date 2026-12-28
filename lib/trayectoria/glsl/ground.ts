@@ -216,6 +216,8 @@ void main() {
   float level_ = spreads * 7.5, spread = spreads * 0.13;
   vec3 mirror = textureLod(u_water, there, level_).rgb * 0.46
     + textureLod(u_water, there + vec2(0.0, spread), level_ + 0.6).rgb * 0.27 + textureLod(u_water, there - vec2(0.0, spread), level_ + 0.6).rgb * 0.27;
+  // Under the car, what the water looks at is its floor.
+  mirror *= mix(1.0, smoothstep(0.05, 0.75, sky), smoothstep(-0.25, 0.05, past));
   float shiny = fresnel * mix(0.24, 1.0, wet) * (1.0 - verge) * (1.0 - min(paint + yellow, 1.0) * worn * 0.55 * (1.0 - pool));
   colour = colour * (1.0 - shiny) + mirror * shiny;
 

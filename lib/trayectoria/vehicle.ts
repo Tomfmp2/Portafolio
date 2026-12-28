@@ -41,6 +41,9 @@ const AIR = { side: 2.3, bottom: 0, top: 1.7, from: -2.1, to: 0.3 };
 /** Closer than this, there is no room for it. */
 const ROOM = 1.3;
 
+/** From the road up to the bumper, between the middles of its wheels, in metres. */
+const UNDER = { side: 0.63, top: 0.36 };
+
 const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 
 /** The car ahead. It is drawn apart from the road, with clean edges, and laid on it afterwards. */
@@ -213,8 +216,19 @@ export class Vehicle {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** Between its wheels there is only shade: without it the water would see the sun through the car. */
+  private shade() {
+    const { hole } = this.shaders;
+    const { side, top } = UNDER;
+    hole.use();
+    this.gl.uniform4f(hole.at("u_plate"), side, top / 2, top / 2, 0);
+    this.gl.uniform1f(hole.at("u_force"), 1);
+    this.card(hole, -side, 0, side, top);
+  }
+
   /** Upside down, in the water that is being drawn. */
   mirror(seen: Seen) {
+    this.shade();
     this.body(seen.plate);
     this.glow(seen);
   }
