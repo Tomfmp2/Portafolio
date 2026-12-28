@@ -166,8 +166,27 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* Next to the label of the field there is room for one thing to do. It is on phones, that can be tilted, where letting the letters go is worth the most. */
+  .bomba,
   .ficha {
+    grid-area: 1 / 2;
+  }
+
+  .ficha {
+    align-self: start;
+    justify-self: end;
+    margin-top: -1.6rem;
+  }
+
+  .ficha p,
+  .ficha button:not(:last-child) {
     display: none;
+  }
+
+  .ficha button {
+    display: flex;
+    align-items: flex-end;
+    margin: 0;
   }
 }
 
@@ -194,6 +213,11 @@
   .pie {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.9rem;
+  }
+
+  .bomba,
+  .ficha {
+    grid-area: 2 / 1;
   }
 
   .quien {

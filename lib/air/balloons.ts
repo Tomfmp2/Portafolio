@@ -136,12 +136,12 @@ export class Balloons {
     this.wake();
   }
 
-  /** The layout moved: put every letter where its span is now. */
-  resize(spans: HTMLElement[], width: number, height: number, ratio: number) {
+  /** The layout moved: put every letter where its span is now. The ones that are let go fall down to `floor`. */
+  resize(spans: HTMLElement[], width: number, height: number, ratio: number, floor: number) {
     this.width = width;
     this.height = height;
     this.renderer.resize(width, height, ratio);
-    this.bodies.bounds = { left: 0, right: width, top: -height, bottom: height };
+    this.bodies.bounds = { left: 0, right: width, top: -height, bottom: floor };
     spans.forEach((span, i) => {
       const letter = this.letters[i];
       if (!letter || letter.leaving) return;

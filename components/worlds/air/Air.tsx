@@ -16,6 +16,8 @@ const MAX_LETTERS = 14;
 const HOLD_MS = 170;
 /** Widest row of the name, in em, set in two rows and in four. Measured so the first paint is already right. */
 const NAME_FIT = { wide: 4.01, tall: 2.21 };
+/** Pixels that are left between the text and the letters that fall on it. */
+const ABOVE_TEXT = 10;
 /** Screens of scroll in which the letters float away: the last one goes when nothing is left of the wall. */
 const FLIGHT = { from: 0.3, to: PACE.aire.stays + PACE.ocap.opens };
 
@@ -50,6 +52,7 @@ export default function Air() {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const title = useRef<HTMLSpanElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const toy = useRef<Balloons | null>(null);
   const touched = useRef(0);
   const [inflated, setInflated] = useState(false);
@@ -79,11 +82,12 @@ export default function Air() {
     const box = stage.current;
     const surface = canvas.current;
     const heading = title.current;
-    if (!box || !surface || !heading) return;
+    const ground = foot.current;
+    if (!box || !surface || !heading || !ground) return;
     let alive = true;
     let made: Balloons | null = null;
     const family = getComputedStyle(heading).fontFamily;
-    const fitScreen = () => made?.resize(letters(), box.clientWidth, box.clientHeight, Math.min(2, devicePixelRatio));
+    const fitScreen = () => made?.resize(letters(), box.clientWidth, box.clientHeight, Math.min(2, devicePixelRatio), ground.offsetTop - ABOVE_TEXT);
     const lost = (event: Event) => {
       event.preventDefault();
       setInflated(false);
@@ -109,6 +113,7 @@ export default function Air() {
     });
     const observer = new ResizeObserver(fitScreen);
     observer.observe(box);
+    observer.observe(ground);
     surface.addEventListener("webglcontextlost", lost);
     surface.addEventListener("webglcontextrestored", restored);
     return () => {
@@ -239,7 +244,7 @@ export default function Air() {
           onPointerCancel={release}
         />
 
-        <div className={css.pie}>
+        <div ref={foot} className={css.pie}>
           <p className={css.quien}>{guest && word ? fill(air.greeting, { name: guest }) : air.about}</p>
           <form className={css.bomba} onSubmit={submit}>
             <label htmlFor="palabra">{air.label}</label>
