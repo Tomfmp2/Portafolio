@@ -4,7 +4,6 @@ const nextConfig = {
   images: {
     formats: ['image/avif', 'image/webp'],
   },
-  transpilePackages: ['three', 'gsap'],
 };
 
 export default nextConfig;
