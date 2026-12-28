@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import { WORLDS, type WorldId } from "@/lib/worlds";
 
-/** The world the visitor is in. Stages overlap while one covers the other: the last to arrive wins. */
+/** Stages overlap while one covers the other: the last to arrive wins. */
+export function worldOnStage(): WorldId {
+  const arrived = WORLDS.filter((id) => {
+    const anchor = document.getElementById(id);
+    return anchor && anchor.getBoundingClientRect().top <= innerHeight * 0.3;
+  });
+  return arrived.at(-1) ?? "aire";
+}
+
+/** The world the visitor is in. */
 export function useCurrentWorld() {
   const [current, setCurrent] = useState<WorldId>("aire");
 
@@ -11,11 +20,7 @@ export function useCurrentWorld() {
     let frame = 0;
     const read = () => {
       frame = 0;
-      const arrived = WORLDS.filter((id) => {
-        const anchor = document.getElementById(id);
-        return anchor && anchor.getBoundingClientRect().top <= innerHeight * 0.3;
-      });
-      setCurrent(arrived.at(-1) ?? "aire");
+      setCurrent(worldOnStage());
     };
     const ask = () => { frame ||= requestAnimationFrame(read); };
     read();

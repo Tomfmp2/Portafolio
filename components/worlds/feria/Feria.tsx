@@ -45,6 +45,8 @@ const SAID = [
   { act: "raffle", from: CUES.raffle.to - 0.12, to: CUES.answer.from + 0.06 },
 ] as const;
 type Said = (typeof SAID)[number]["act"];
+/** Screens after the start of this world at which the raffle can be drawn. */
+const RAFFLE = CUES.raffle.to + 0.25 - PACE.feria.opens;
 /** What there is to do in these scenes is done on the canvas. */
 const PLAYED: Said[] = ["title", "sky"];
 /** Under this, a wall is so dark that what is written on it has to be white. */
@@ -303,8 +305,8 @@ export default function Feria() {
             onKeyDown={push}
           />
 
-          <div ref={lamps} className={css.lamparas} data-dicho={(said && said !== "sky" && !flat) || undefined}>
-            {feria.lamps.map((name, i) => (
+          <div ref={lamps} className={css.lamparas} data-dicho={(said && said !== "sky") || undefined}>
+            {!flat && feria.lamps.map((name, i) => (
               <button key={name} type="button" aria-label={name} aria-pressed={!off[i]} onClick={() => toggle(i)} data-mano={switched ? "" : feria.hand.lamp} />
             ))}
           </div>
@@ -320,7 +322,7 @@ export default function Feria() {
           </div>
           <div className={css.accion}>
             <a href={links.feria} target="_blank" rel="noreferrer" data-dicho={(said && said !== "raffle") || undefined}>{feria.visit}</a>
-            <button type="button" onClick={raffle} data-dicho={said === "raffle" || undefined}>{feria.draw}</button>
+            <button type="button" onClick={raffle} data-dicho={said === "raffle" || undefined} data-descanso={RAFFLE}>{feria.draw}</button>
           </div>
           <p className="solo-lector" role="status">{drawn}</p>
         </div>

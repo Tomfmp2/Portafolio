@@ -31,8 +31,10 @@ const SLOW_FRAME = 19;
 const LEAST_DETAIL = 0.4;
 /** Screens in which the film of the last world comes off the wall. */
 const PEELING = PACE.ocap.opens;
+/** Screens after which it is night, and the agent answers. */
+const NIGHTFALL = 3;
 /** Hour of the day after so many screens. The afternoon goes by slowly, and then it gets dark. */
-const DAY: [screens: number, hour: number][] = [[PEELING, 0], [2.1, 0.24], [3, 1]];
+const DAY: [screens: number, hour: number][] = [[PEELING, 0], [2.1, 0.24], [NIGHTFALL, 1]];
 /** The next world is on the same wall: the orb goes to wait for it in the middle, and the letters sink into the concrete. */
 const FAREWELL = { at: PACE.ocap.stays - 0.2, y: ORB.y };
 const SINKING = { from: PACE.ocap.stays - 0.05, to: PACE.ocap.stays + 0.42 };
@@ -263,7 +265,7 @@ export default function Ocap() {
 
           <div className={css.pie} data-mano="">
             <p className={css.frase}>{ocap.intro}</p>
-            <form className={css.agente} onSubmit={submit} inert={!night}>
+            <form className={css.agente} onSubmit={submit} data-descanso={NIGHTFALL - PEELING}>
               <div role="status">
                 {turn && <p className={css.pregunta}>{turn.question}</p>}
                 {turn && <p className={css.respuesta} aria-label={finished ? turn.reply : undefined}>{turn.reply.slice(0, said)}</p>}

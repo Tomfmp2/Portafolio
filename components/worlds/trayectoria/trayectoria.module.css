@@ -145,7 +145,7 @@
 }
 
 @keyframes aparece {
-  from { visibility: hidden; }
+  from { opacity: 0; pointer-events: none; }
 }
 
 @keyframes anochece {

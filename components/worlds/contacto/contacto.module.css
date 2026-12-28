@@ -234,6 +234,5 @@ div.escena {
 }
 
 @keyframes posa {
-  from { visibility: hidden; opacity: 0; }
-  1% { visibility: visible; }
+  from { opacity: 0; pointer-events: none; }
 }

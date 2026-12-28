@@ -228,6 +228,5 @@
 }
 
 @keyframes estampa {
-  from { opacity: 0; visibility: hidden; }
-  1% { visibility: visible; }
+  from { opacity: 0; pointer-events: none; }
 }

@@ -210,13 +210,12 @@
 }
 
 @keyframes asoma {
-  from { opacity: 0; visibility: hidden; }
-  1% { visibility: visible; }
+  from { opacity: 0; pointer-events: none; }
 }
 
 /* What comes next is on this same wall. */
 @keyframes calla {
-  to { opacity: 0; visibility: hidden; }
+  to { opacity: 0; pointer-events: none; }
 }
 
 @keyframes sube {

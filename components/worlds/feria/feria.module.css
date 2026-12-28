@@ -80,6 +80,9 @@
   border: 0;
   border-radius: 50%;
   background: none;
+}
+
+.lamparas[data-dicho] button {
   pointer-events: auto;
 }
 
@@ -299,6 +302,17 @@
       animation: releva linear backwards;
       animation-timeline: --mundo;
       animation-range: contain calc(var(--entrada) * 0.32) contain calc(var(--entrada) * 0.42);
+    }
+
+    /* What belongs to another scene is still there for the keyboard: the page goes to where it is. */
+    .lamparas,
+    .pie > div,
+    .accion > * {
+      visibility: visible;
+    }
+
+    .lamparas:not([data-dicho]) {
+      opacity: 0;
     }
   }
 }

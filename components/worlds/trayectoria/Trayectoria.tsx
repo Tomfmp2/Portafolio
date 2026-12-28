@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { Overpass } from "next/font/google";
 import Phrase from "@/components/shell/Phrase";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
@@ -205,13 +205,6 @@ export default function Trayectoria() {
     lights(event.type === "keydown");
   };
 
-  /** Whoever goes from link to link with the keyboard is driven to the stop where the link is. */
-  const follow = (i: number) => (event: FocusEvent) => {
-    if (i === stop || !event.target.matches(":focus-visible")) return;
-    const el = section.current!;
-    scrollTo({ top: el.offsetTop + (scene.current.start + screensOf(i)) * stage.current!.clientHeight, behavior: still ? "instant" : "smooth" });
-  };
-
   return (
     <section ref={section} className={`mundo ${css.mundo} ${overpass.variable}`} style={paceOf("trayectoria")} data-mundo="trayectoria" aria-labelledby="trayectoria-titulo" onPointerMove={steer}>
       <span id="trayectoria" className="ancla" />
@@ -237,7 +230,7 @@ export default function Trayectoria() {
           />
           <ol className={css.paradas}>
             {trayectoria.stops.map((says, i) => (
-              <li key={STOPS[i].name} data-aqui={(arrived && i === stop) || undefined} onFocus={follow(i)}>
+              <li key={STOPS[i].name} data-aqui={(arrived && i === stop) || undefined} data-descanso={screensOf(i)}>
                 <span className="solo-lector">{STOPS[i].year}, {STOPS[i].name}. </span>
                 <Phrase of={says} />
               </li>
