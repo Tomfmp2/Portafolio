@@ -64,7 +64,7 @@ void main() {
   air += vec3(1.0, 0.36, 0.075) * (exp(-wide * 6.5) * 1.5 + exp(-wide * 22.0) * 2.0) * risen * (1.0 - 0.62 * USED);
   float soft = 0.8 / (stage.y * lens.w);
   float disc = smoothstep(far.w + soft, far.w - soft, distance_);
-  air = mix(air, vec3(11.0, 5.4, 1.35) * (IN_WATER ? 0.35 * exp(-2.2 * USED) : exp(-3.1 * USED)), disc);
+  air = mix(air, vec3(11.0, 5.4, 1.35) * (IN_WATER ? 0.9 * exp(-2.2 * USED) : exp(-3.1 * USED)), disc);
 
   vec4 land = texture(u_mountains, vec2(at.x / ${(VIEW.side * 2).toFixed(2)} + 0.5, (${VIEW.over} - at.y) / ${(VIEW.over + VIEW.under).toFixed(2)}));
   land.a *= step(at.y, ${VIEW.over - 0.002});

@@ -17,6 +17,9 @@ export const TILE = { pixels: 512, metres: 3 };
  */
 export const ROAD = { side: LANE / 2 + 0.22, left: -6.3, rail: -6.95, edge: -8.4, ditch: 2.55, bank: 3.3, end: 110 };
 
+/** The trail of the sun on the wet road: from one of its readings to the next, how many times what a grain spreads, and at least how much of the picture. */
+const GLARE = { step: 2.2, least: 0.075 };
+
 const LAYOUT = `
 const float LANE = ${LANE.toFixed(2)}, SIDE = ${ROAD.side.toFixed(2)}, LEFT = ${ROAD.left.toFixed(2)};
 const float DITCH = ${ROAD.ditch.toFixed(2)}, BANK = ${ROAD.bank.toFixed(2)}, EDGE = ${ROAD.edge.toFixed(2)};
@@ -69,6 +72,9 @@ out vec4 o_colour;
 ${LIGHT}${LAYOUT}${SKYLIGHT}${BEAMS}
 /** Metres between the reflective studs. */
 const float STUDS = 7.5;
+/** What the disc of the sun has over the sky around it, for each unit of green, and how much green that sky has. Our tail lamps, pure red, never get there. */
+const vec3 DISC = vec3(1.89, 1.0, 0.24);
+const float GLOW = 0.80;
 
 /** How much of a stretch of road, of a given length, has paint of a line that comes and goes. */
 float line(float x, float centre, float width, float pixel) {
@@ -216,6 +222,15 @@ void main() {
   float level_ = spreads * 7.5, spread = spreads * 0.13;
   vec3 mirror = textureLod(u_water, there, level_).rgb * 0.46
     + textureLod(u_water, there + vec2(0.0, spread), level_ + 0.6).rgb * 0.27 + textureLod(u_water, there - vec2(0.0, spread), level_ + 0.6).rgb * 0.27;
+  float day = smoothstep(0.60, 0.70, DAWN);
+  if (day > 0.0) {
+    // The sun is so bright that even the grains that hardly face it give it back: its disc becomes a trail that comes to us.
+    float apart = max(spread * ${GLARE.step.toFixed(2)}, ${GLARE.least}), soft = log2(apart * float(textureSize(u_water, 0).y));
+    float glow = GLOW * (1.0 - 0.7 * USED), trail = 0.0;
+    for (int i = -4; i <= 4; i++) trail += max(textureLod(u_water, there + vec2(0.0, float(i) * apart), soft).g - glow, 0.0) * exp(-float(i * i) * 0.14);
+    // Where the vehicle is mirrored, it is before the sun.
+    mirror += DISC * day * (trail * 0.16 * mix(0.2, 1.0, joined) * clamp(1.0 + slope.y * 2.6, 0.3, 2.2) - max(mirror.g - glow, 0.0));
+  }
   // Under the car, what the water looks at is its floor.
   mirror *= mix(1.0, smoothstep(0.05, 0.75, sky), smoothstep(-0.25, 0.05, past));
   float shiny = fresnel * mix(0.24, 1.0, wet) * (1.0 - verge) * (1.0 - min(paint + yellow, 1.0) * worn * 0.55 * (1.0 - pool));
