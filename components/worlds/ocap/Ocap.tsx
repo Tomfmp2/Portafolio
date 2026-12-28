@@ -40,8 +40,12 @@ const SINKING = { from: PACE.ocap.stays - 0.05, to: PACE.ocap.stays + 0.42 };
 const COVERED = PACE.ocap.stays + 0.62;
 const THINKING_MS = 1300;
 const LETTER_MS = 22;
-/** The word takes this share of the width, in one row and in two. */
-const FIT = { wide: 0.94, tall: 0.9 };
+/** The word takes this share of the width, in one row and in two, and goes between these heights of the stage. */
+const FIT = { wide: 0.92, tall: 0.88 };
+const ROOM = { wide: { from: 0.1, to: 0.73 }, tall: { from: 0.095, to: 0.66 } };
+/** Height of a capital and distance between two rows, in sizes of the letter. */
+const CAPITAL = 0.698;
+const BETWEEN = 0.1;
 
 /** How far the pointer has to travel, in heights of the stage, for the visitor to know that the light goes with it. */
 const TRIED = 1.6;
@@ -55,21 +59,24 @@ function hourAt(screens: number) {
   return before + ((after - before) * (screens - from)) / (to - from);
 }
 
-/** Paints the word as large as it fits: in one row, or in two on a tall screen. */
+/** Paints the word as large as it fits between the header and the text: in one row, or in two on a tall screen. */
 function paintWord(pen: CanvasRenderingContext2D, width: number, height: number, family: string) {
   const tall = height > width * 1.05;
   const rows = tall ? ["OC", "AP"] : ["OCAP"];
+  const { from, to } = tall ? ROOM.tall : ROOM.wide;
   pen.font = `700 100px ${family}`;
   pen.letterSpacing = "-3px";
-  const widest = Math.max(...rows.map((row) => pen.measureText(row).width));
-  const size = Math.min((width * (tall ? FIT.tall : FIT.wide)) / widest, (height * (tall ? 0.42 : 0.72)) / 72) * 100;
-  pen.font = `700 ${size}px ${family}`;
-  pen.letterSpacing = `${-size * 0.03}px`;
-  pen.textAlign = "center";
-  const capital = size * 0.698;
-  const gap = size * 0.1;
-  const top = height * (tall ? 0.36 : 0.415) - (rows.length * capital + (rows.length - 1) * gap) / 2;
-  rows.forEach((row, i) => pen.fillText(row, width / 2 - size * 0.015, top + capital + i * (capital + gap)));
+  // What is seen of each row: letters have room at their sides that nobody sees.
+  const inks = rows.map((row) => {
+    const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = pen.measureText(row);
+    return { left, wide: left + right };
+  });
+  const block = rows.length * CAPITAL + (rows.length - 1) * BETWEEN;
+  const size = Math.min((width * (tall ? FIT.tall : FIT.wide)) / Math.max(...inks.map(({ wide }) => wide)), (height * (to - from)) / (block * 100));
+  pen.font = `700 ${size * 100}px ${family}`;
+  pen.letterSpacing = `${-size * 3}px`;
+  const top = (height * (from + to) - block * size * 100) / 2;
+  rows.forEach((row, i) => pen.fillText(row, (width - inks[i].wide * size) / 2 + inks[i].left * size, top + (CAPITAL + i * (CAPITAL + BETWEEN)) * size * 100));
 }
 
 export default function Ocap() {
