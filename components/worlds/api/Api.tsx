@@ -261,7 +261,7 @@ export default function Api() {
       <span id="api" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`} data-placa-lista={plated || undefined}>
         <div className={css.tambor} style={{ backgroundColor: paperOf(reply?.status ?? 200) }}>
-          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={(painted && !flat) || undefined} />
           <h2 id="api-titulo" className="solo-lector">{api.title}</h2>
 
           <button
@@ -278,7 +278,7 @@ export default function Api() {
             onPointerLeave={release}
             onPointerCancel={release}
           >
-            {flat && reply && Array.from(String(reply.status).padStart(3, "0"), (digit, i) => <span key={i} aria-hidden="true">{digit}</span>)}
+            {reply && Array.from(String(reply.status).padStart(3, "0"), (digit, i) => <span key={i} aria-hidden="true">{digit}</span>)}
           </button>
 
           <div ref={labels} className={css.rotulos} role="status">

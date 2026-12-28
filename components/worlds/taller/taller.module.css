@@ -29,6 +29,7 @@
   width: 100%;
   height: 100%;
   opacity: 0;
+  transition: opacity 0.35s;
 }
 
 .placa canvas[data-lista] {
@@ -81,6 +82,19 @@
   line-height: calc(var(--letra) * 2.12);
   text-align: center;
   transform: scaleX(0.7);
+}
+
+/* Until the metal is ready to be stamped, or where there is no WebGL, the letters are printed. */
+.puestos i,
+.renglon span {
+  font-style: normal;
+  transition: opacity 0.35s, visibility 0.35s;
+}
+
+.placa canvas[data-lista] ~ .letras i,
+.placa canvas[data-lista] ~ .renglon span {
+  visibility: hidden;
+  opacity: 0;
 }
 
 /* The gap between the letters and the numbers. */

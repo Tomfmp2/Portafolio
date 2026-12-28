@@ -103,7 +103,9 @@ export default function Feria() {
   const [off, setOff] = useState(ALL_LIT);
   const [switched, setSwitched] = useState(false);
   const [number, setNumber] = useState("");
-  useDarkWorld("feria", night && !flat);
+  /** Until there is light in the room, or if there never is, its name is printed. */
+  const plain = flat || !lit;
+  useDarkWorld("feria", night && !plain);
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
   const scene = useRef({ show: null as Show | null, screens: 0, visible: false, off, redraw: null as ((digits: number[]) => void) | null, held: null as { x: number; y: number; yaw: number; moved: boolean } | null });
@@ -285,18 +287,18 @@ export default function Feria() {
   return (
     <section ref={section} className={`mundo ${anybody.variable}`} style={paceOf("feria")} data-mundo="feria" aria-labelledby="feria-titulo">
       <span id="feria" className="ancla" />
-      <div ref={stage} className={`escena ${css.escena}`} data-noche={(night && !flat) || undefined} data-plana={flat || undefined}>
+      <div ref={stage} className={`escena ${css.escena}`} data-noche={(night && !plain) || undefined} data-plana={plain || undefined}>
         <div className={css.sala}>
-          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={lit || undefined} />
-          <h2 id="feria-titulo" className={flat ? css.plano : "solo-lector"}>
-            <span className="solo-lector">{feria.title}</span>
-            {flat && LETTERS.map((row) => <span key={row} aria-hidden="true">{Array.from(row, (letter, i) => <span key={i}>{letter}</span>)}</span>)}
-          </h2>
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={!plain || undefined} />
+          <h2 id="feria-titulo" className="solo-lector">{feria.title}</h2>
+          <p className={css.plano} aria-hidden="true">
+            {LETTERS.map((row) => <span key={row}>{Array.from(row, (letter, i) => <span key={i}>{letter}</span>)}</span>)}
+          </p>
           <button
             type="button"
             className={css.nube}
             aria-label={said === "sky" ? feria.launch : feria.turn}
-            data-mano={(lit && !flat && hint) || ""}
+            data-mano={(!plain && hint) || ""}
             data-mano-alto={CLOUD_AT}
             hidden={flat}
             onPointerDown={press}
@@ -308,7 +310,7 @@ export default function Feria() {
 
           <div ref={lamps} className={css.lamparas} data-dicho={(said && said !== "sky") || undefined}>
             {!flat && feria.lamps.map((name, i) => (
-              <button key={name} type="button" aria-label={name} aria-pressed={!off[i]} onClick={() => toggle(i)} data-mano={switched ? "" : feria.hand.lamp} />
+              <button key={name} type="button" aria-label={name} aria-pressed={!off[i]} onClick={() => toggle(i)} data-mano={switched || plain ? "" : feria.hand.lamp} />
             ))}
           </div>
 

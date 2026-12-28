@@ -263,9 +263,9 @@ export default function Contacto() {
       <span id="contacto" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
         <div className={css.arena} data-mano={drawn || !painted || flat ? undefined : contacto.hand}>
-          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={(painted && !flat) || undefined} />
           <h2 id="contacto-titulo" className="solo-lector">{contacto.word}</h2>
-          <div ref={place} className={css.palabra} aria-hidden="true">{flat && word}</div>
+          <div ref={place} className={css.palabra} aria-hidden="true"><span>{word}</span></div>
 
           <div ref={page} className={css.pagina} data-pagina data-mano="">
             <form onSubmit={submit} noValidate>

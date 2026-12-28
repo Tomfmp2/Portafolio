@@ -38,6 +38,7 @@
   opacity: 1;
 }
 
+/* The concrete takes the place of the printed word. */
 .plano {
   position: absolute;
   inset: 12svh 0 auto;
@@ -47,6 +48,12 @@
   line-height: 1;
   letter-spacing: -0.04em;
   text-align: center;
+  transition: opacity 0.4s, visibility 0.4s;
+}
+
+.escena:not([data-plana]) .plano {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .pie {
@@ -56,6 +63,8 @@
   bottom: 5.5svh;
   left: var(--margen);
   display: grid;
+  /* A field is as wide as its letters want: they have no say in the column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6em;
   align-items: end;
   font-size: clamp(1.35rem, 2.7vw, 2.9rem);

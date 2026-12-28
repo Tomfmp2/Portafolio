@@ -99,6 +99,8 @@ export default function Ocap() {
   const [said, setSaid] = useState(0);
   const [known, setKnown] = useState({ day: false, night: false });
   useDarkWorld("ocap", night);
+  /** Until the wall is cast, or if it never is, its word is printed. */
+  const plain = flat || !cast;
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
   const scene = useRef({ hour: 0, peel: 1, rise: 1, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, travelled: { day: 0, night: 0 }, thinking: false, person: false });
@@ -258,10 +260,11 @@ export default function Ocap() {
   return (
     <section ref={section} className={`mundo ${plex.variable}`} style={paceOf("ocap")} data-mundo="ocap" aria-labelledby="ocap-titulo">
       <span id="ocap" className="ancla" />
-      <div ref={stage} className={`escena ${css.escena}`} data-noche={night || undefined} data-plana={flat || undefined} onPointerMove={follow} onPointerDown={follow}>
-        <div className={css.muro} data-mano={!cast || flat || still || known[night ? "night" : "day"] ? undefined : ocap.hand[night ? "night" : "day"]}>
-          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={cast || undefined} />
-          <h2 id="ocap-titulo" className={flat ? css.plano : "solo-lector"}>{ocap.title}</h2>
+      <div ref={stage} className={`escena ${css.escena}`} data-noche={night || undefined} data-plana={plain || undefined} onPointerMove={follow} onPointerDown={follow}>
+        <div className={css.muro} data-mano={plain || still || known[night ? "night" : "day"] ? undefined : ocap.hand[night ? "night" : "day"]}>
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={!plain || undefined} />
+          <h2 id="ocap-titulo" className="solo-lector">{ocap.title}</h2>
+          <p className={css.plano} aria-hidden="true">{ocap.title}</p>
 
           <div className={css.pie} data-mano="">
             <p className={css.frase}>{ocap.intro}</p>
