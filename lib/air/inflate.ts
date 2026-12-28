@@ -21,11 +21,14 @@ export interface GlyphMask {
   step: number;
 }
 
-export interface InflatedGlyph {
+export interface Skin {
   /** x, y, z and closeness to the outline (0 at the rim), in em, centred on the mask. */
   positions: Float32Array;
   normals: Float32Array;
   indices: Uint32Array;
+}
+
+export interface InflatedGlyph extends Skin {
   /** Discs that cover the silhouette (x, y, radius in em): its collision shape. */
   discs: Float32Array;
 }

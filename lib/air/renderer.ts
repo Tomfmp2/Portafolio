@@ -1,4 +1,5 @@
-import type { InflatedGlyph } from "./inflate";
+import type { Skin } from "./inflate";
+import type { Scrap } from "./tear";
 
 /**
  * Draws glossy balloons in front of a coloured wall with plain WebGL2: one pass
@@ -9,9 +10,10 @@ import type { InflatedGlyph } from "./inflate";
 
 export interface LetterLook {
   glyph: GlyphBuffers;
-  /** Centre in px, measured from the top left corner of the canvas. */
+  /** Centre in px, measured from the top left corner of the canvas, and how far in front of the rest it is. */
   x: number;
   y: number;
+  z?: number;
   angle: number;
   tilt: { x: number; y: number };
   stretch: { x: number; y: number };
@@ -23,6 +25,8 @@ export interface LetterLook {
   puff: number;
   poke: { x: number; y: number; depth: number };
   colour: Colour;
+  /** Only a piece of the letter, that turns around its own middle and can be seen from behind. */
+  scrap?: Scrap;
 }
 
 export type Colour = readonly [number, number, number];
@@ -45,6 +49,7 @@ uniform float u_em;
 uniform float u_air;
 uniform float u_puff;
 uniform vec3 u_poke;
+uniform vec3 u_middle;
 uniform vec2 u_cast;
 out vec3 v_normal;
 out vec3 v_point;
@@ -65,6 +70,7 @@ void main() {
     n = normalize(n + vec3(-d * dent / 0.006 * n.z, 0.0));
   }
 
+  p -= u_middle * vec3(1.0, 1.0, u_air);
   p.xy *= u_stretch;
   n = normalize(vec3(n.xy / u_stretch, n.z));
   vec3 world = u_centre + u_turn * p * u_em;
@@ -111,7 +117,7 @@ vec3 studio(vec3 r) {
 
 void main() {
   vec3 view = normalize(vec3(v_point.xy, v_point.z - u_camera));
-  vec3 n = normalize(v_normal);
+  vec3 n = normalize(gl_FrontFacing ? v_normal : -v_normal);
   float facing = clamp(dot(n, -view), 0.0, 1.0);
   vec3 reflected = studio(reflect(view, n));
   float fresnel = 0.05 + 0.9 * pow(1.0 - facing, 3.6);
@@ -121,7 +127,10 @@ void main() {
   body += u_colour * u_wall * 0.55 * pow(1.0 - facing, 2.0);
   vec3 light = body + reflected * fresnel;
   light = light / (1.0 + light * 0.1);
-  colour = vec4(pow(light, vec3(1.0 / 2.2)), 1.0);
+  // Only the pieces of a torn letter have an outside. Their edge is as smooth as the samples of a pixel allow.
+  float cover = clamp(v_inside / max(fwidth(v_inside), 1e-6) + 0.5, 0.0, 1.0);
+  if (cover == 0.0) discard;
+  colour = vec4(pow(light, vec3(1.0 / 2.2)), cover);
 }`;
 
 const SCREEN_VERTEX = `#version 300 es
@@ -170,6 +179,8 @@ void main() {
 }`;
 
 const SHADOW_SCALE = 1 / 5;
+/** A whole letter turns around its centre. */
+const WHOLE = [0, 0, 0] as const;
 
 function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const program = gl.createProgram();
@@ -220,11 +231,11 @@ export class BalloonRenderer {
     this.empty = gl.createVertexArray();
   }
 
-  upload(glyph: InflatedGlyph): GlyphBuffers {
+  upload(skin: Skin): GlyphBuffers {
     const { gl } = this;
     const vertexArray = gl.createVertexArray();
     gl.bindVertexArray(vertexArray);
-    const buffers = [glyph.positions, glyph.normals].map((data, location) => {
+    const buffers = [skin.positions, skin.normals].map((data, location) => {
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -234,9 +245,14 @@ export class BalloonRenderer {
     });
     const index = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, glyph.indices, gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, skin.indices, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { vertexArray, buffers: [...buffers, index], count: glyph.indices.length };
+    return { vertexArray, buffers: [...buffers, index], count: skin.indices.length };
+  }
+
+  forget({ vertexArray, buffers }: GlyphBuffers) {
+    this.gl.deleteVertexArray(vertexArray);
+    buffers.forEach((buffer) => this.gl.deleteBuffer(buffer));
   }
 
   resize(width: number, height: number, ratio: number) {
@@ -325,17 +341,27 @@ export class BalloonRenderer {
         const [x, y, z] = turn.slice(c * 3, c * 3 + 3);
         return [ca * x - sa * y, sa * x + ca * y, z];
       });
-      gl.uniform3f(at("u_centre"), letter.x - width / 2, height / 2 - letter.y, 0);
+      gl.uniform3f(at("u_centre"), letter.x - width / 2, height / 2 - letter.y, letter.z ?? 0);
       gl.uniformMatrix3fv(at("u_turn"), false, rolled);
       gl.uniform2f(at("u_stretch"), letter.stretch.x, letter.stretch.y);
       gl.uniform1f(at("u_em"), letter.em);
       gl.uniform1f(at("u_air"), letter.air);
       gl.uniform1f(at("u_puff"), letter.puff);
       gl.uniform3f(at("u_poke"), letter.poke.x, letter.poke.y, letter.poke.depth);
+      gl.uniform3fv(at("u_middle"), letter.scrap?.middle ?? WHOLE);
       gl.uniform2f(at("u_cast"), cast.x * letter.em, cast.y * letter.em);
       gl.uniform3f(at("u_colour"), letter.colour[0] ** 2.2, letter.colour[1] ** 2.2, letter.colour[2] ** 2.2);
       gl.bindVertexArray(letter.glyph.vertexArray);
-      gl.drawElements(gl.TRIANGLES, letter.glyph.count, gl.UNSIGNED_INT, 0);
+      const { from, count } = letter.scrap ?? { from: 0, count: letter.glyph.count };
+      if (letter.scrap) {
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      }
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, from * Uint32Array.BYTES_PER_ELEMENT);
+      if (letter.scrap) {
+        gl.enable(gl.CULL_FACE);
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      }
     }
   }
 

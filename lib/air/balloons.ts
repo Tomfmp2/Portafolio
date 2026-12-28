@@ -1,8 +1,10 @@
 import { stir } from "@/lib/calm";
 import { Bodies, type Body } from "./bodies";
-import type { InflateRequest } from "./inflate.worker";
-import type { InflatedGlyph } from "./inflate";
+import { Burst } from "./burst";
+import type { Answer, Order } from "./inflate.worker";
+import type { InflatedGlyph, Skin } from "./inflate";
 import { BalloonRenderer, type Colour, type GlyphBuffers, type LetterLook } from "./renderer";
+import type { Torn } from "./tear";
 
 /**
  * Turns the letters of a real heading into balloons. The DOM keeps deciding the
@@ -18,6 +20,7 @@ export interface InflationReport {
 
 interface Glyph {
   buffers: GlyphBuffers;
+  skin: Skin;
   discs: Float32Array;
   /** From the pen position on the baseline to the centre of the mesh, in em (y down). */
   centre: { x: number; y: number };
@@ -34,6 +37,10 @@ interface Letter {
   /** Seconds to wait before the air comes in. */
   delay: number;
   puff: number;
+  /** From 0 to 1, how close its skin is to giving way. */
+  strain: number;
+  /** Seconds until another one is blown where it burst. */
+  missing: number;
   poke: { x: number; y: number; depth: number };
   tilt: { x: number; y: number };
   stretch: { x: number; y: number };
@@ -50,6 +57,20 @@ interface Press {
   at: { x: number; y: number };
   since: number;
   dragging: boolean;
+  /** Seconds that the skin of this letter can take being pumped. */
+  patience: number;
+  /** The pieces it would leave, which are asked for as soon as the air goes in, and the number of that order. */
+  order: number;
+  torn: Torn | null;
+}
+
+/** A push that is still on its way to a letter. */
+interface Gust {
+  body: Body;
+  after: number;
+  vx: number;
+  vy: number;
+  spin: number;
 }
 
 export interface BalloonOptions {
@@ -68,6 +89,14 @@ const MAX_WORKERS = 3;
 const PUMP_AFTER = 0.26;
 const PUMP_RATE = 0.075;
 const PUMP_LIMIT = 0.1;
+/**
+ * No balloon bursts before `safe` seconds of pumping, and from then on any of them can: half of them
+ * hold for more than `half` seconds. The air that comes out pushes the rest, in em and radians per
+ * second, less the further they are, and takes `delay` seconds to cross each em.
+ */
+const BURST = { safe: 0.9, half: 1.2, missing: 1, push: 6, spin: 3, delay: 0.022 };
+/** What a letter does when it cannot take much more air: how far it shakes, and how fast, for each millisecond. */
+const TREMBLE = { pixels: 1.6, angle: 0.012, pace: 0.11 };
 const DRAG_SLOP = 9;
 const REST_AFTER = 14;
 const COLLISION_FIT = 0.97;
@@ -92,6 +121,10 @@ export class Balloons {
   private light = { x: 0, y: 0 };
   private pointer = { x: 0, y: 0, vx: 0, vy: 0, inside: false, time: 0 };
   private press: Press | null = null;
+  private bursts: Burst[] = [];
+  private gusts: Gust[] = [];
+  /** Whether the letter that was held has burst before it was let go. */
+  private burst = false;
   /** 0 while the cover fills the screen, 1 when the next world has taken over. */
   private gone = 0;
 
@@ -100,7 +133,11 @@ export class Balloons {
     const crew = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency || 2) - 1));
     this.workers = Array.from({ length: crew }, () => {
       const worker = new Worker(new URL("./inflate.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }: MessageEvent<{ id: number; glyph: InflatedGlyph }>) => {
+      worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+        if ("torn" in data) {
+          if (this.press?.order === data.id) this.press.torn = data.torn;
+          return;
+        }
         this.pending.get(data.id)?.(data.glyph);
         this.pending.delete(data.id);
       };
@@ -128,8 +165,8 @@ export class Balloons {
       return letter;
     });
     spare.forEach((letter) => { letter.leaving = true; letter.air.goal = 0.1; });
-    this.letters = [...next, ...this.letters.filter((letter) => letter.leaving)];
-    this.bodies.list = this.letters.filter((letter) => !letter.leaving).map((letter) => letter.body);
+    this.letters = [...next, ...this.letters.filter((letter) => letter.leaving && !letter.missing)];
+    this.enlist();
     if (this.options.still) this.settle();
     this.options.onReport({
       letters: next.length,
@@ -137,6 +174,11 @@ export class Balloons {
       milliseconds: performance.now() - start,
     });
     this.wake();
+  }
+
+  /** Only the letters that are there can be touched, or touch each other. */
+  private enlist() {
+    this.bodies.list = this.letters.filter(({ leaving, missing }) => !leaving && !missing).map(({ body }) => body);
   }
 
   /** The layout moved: put every letter where its span is now. The ones that are let go fall down to `floor`. */
@@ -223,7 +265,7 @@ export class Balloons {
     const hit = this.bodies.at(x, y);
     const letter = hit && this.letters.find((one) => one.body === hit.body);
     if (!hit || !letter) return false;
-    this.press = { letter, at: { x, y }, since: performance.now(), dragging: false };
+    this.press = { letter, at: { x, y }, since: performance.now(), dragging: false, patience: BURST.safe - Math.log2(1 - Math.random()) * BURST.half, order: 0, torn: null };
     this.bodies.holds.set(0, { body: hit.body, local: hit.local, target: { x, y } });
     return true;
   }
@@ -235,10 +277,10 @@ export class Balloons {
 
   /** Returns what has been done with the letter that was held. */
   release(): "dragged" | "pumped" | "tapped" | null {
-    const { press } = this;
-    this.bodies.holds.clear();
-    this.press = null;
-    if (!press) return null;
+    const { press, burst } = this;
+    this.letGo();
+    this.burst = false;
+    if (!press) return burst ? "pumped" : null;
     const { letter } = press;
     const pumped = letter.puff > PUMP_LIMIT * 0.3 && !press.dragging;
     if (pumped) {
@@ -252,6 +294,52 @@ export class Balloons {
     }
     this.wake();
     return press.dragging ? "dragged" : pumped ? "pumped" : "tapped";
+  }
+
+  private letGo() {
+    this.bodies.holds.clear();
+    this.press = null;
+  }
+
+  private send(order: Order, transfer: Transferable[] = []) {
+    this.workers[order.id % this.workers.length].postMessage(order, transfer);
+  }
+
+  /** Tearing a skin takes longer than a frame, so its pieces are ready before it can burst. */
+  private weaken(press: Press) {
+    const { letter: { body, em, glyph }, at } = press;
+    const across = { x: (at.x - body.x) / em, y: (body.y - at.y) / em };
+    const hole = { x: across.x * Math.cos(body.angle) - across.y * Math.sin(body.angle), y: across.x * Math.sin(body.angle) + across.y * Math.cos(body.angle) };
+    press.order = ++this.requests;
+    this.send({ id: press.order, skin: glyph.skin, hole });
+  }
+
+  /** The skin of a letter gives way where it was held: it flies off in pieces, and its air pushes the rest. */
+  private pop({ letter, at }: Press, { skin, scraps }: Torn) {
+    const { body, em, colour, puff, air } = letter;
+    this.bursts.push(new Burst(this.renderer.upload(skin), scraps, { x: body.x, y: body.y, angle: body.angle, em, air: air.value, puff, colour: [...colour] }, at));
+
+    for (const { body: other, phase } of this.letters) {
+      if (other === body) continue;
+      const far = Math.hypot(other.x - body.x, other.y - body.y) || 1;
+      const share = 1 / (1 + 0.4 * (far / em) ** 2);
+      const push = (BURST.push * em * share) / far;
+      this.gusts.push({ body: other, after: (far / em) * BURST.delay, vx: (other.x - body.x) * push, vy: (other.y - body.y) * push, spin: BURST.spin * share * (phase % 2 ? 1 : -1) });
+    }
+
+    Object.assign(letter, { missing: BURST.missing, puff: 0, strain: 0, em: 0, air: { value: 0, speed: 0, goal: 1 } });
+    this.enlist();
+    this.letGo();
+    this.burst = true;
+    this.wake();
+  }
+
+  /** Another balloon starts to be blown where the last one burst. */
+  private blow(letter: Letter) {
+    const { body, rest } = letter;
+    Object.assign(body, { ...rest, angle: 0, vx: 0, vy: 0, spin: 0, thrust: 0 });
+    letter.missing = 0;
+    this.enlist();
   }
 
   leavePointer() {
@@ -297,13 +385,13 @@ export class Balloons {
     const alpha = new Uint8Array(width * height);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
     const id = ++this.requests;
-    const request: InflateRequest = { id, alpha, width, height, em, step: small ? 4.6 : 4.2 };
     const mesh = await new Promise<InflatedGlyph>((resolve) => {
       this.pending.set(id, resolve);
-      this.workers[id % this.workers.length].postMessage(request, [alpha.buffer]);
+      this.send({ id, mask: { alpha, width, height, em, step: small ? 4.6 : 4.2 } }, [alpha.buffer]);
     });
     return {
       buffers: this.renderer.upload(mesh),
+      skin: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices },
       discs: mesh.discs,
       centre: { x: (width / 2 - left) / em, y: (height / 2 - top) / em },
       triangles: mesh.indices.length / 3,
@@ -347,6 +435,8 @@ export class Balloons {
       air: { value: 0, speed: 0, goal: 1 },
       delay: 0,
       puff: 0,
+      strain: 0,
+      missing: 0,
       poke: { x: 0, y: 0, depth: 0 },
       tilt: { x: 0, y: 0 },
       stretch: { x: 1, y: 1 },
@@ -395,7 +485,22 @@ export class Balloons {
 
   /** Whether a letter is doing something more than swaying. */
   private get lively() {
-    return this.letters.some(({ delay, air, body }) => delay > 0 || Math.abs(air.speed) > LIVELY.air || Math.hypot(body.vx, body.vy) > LIVELY.pixels);
+    return this.press !== null || this.bursts.length > 0 || this.letters.some(({ delay, air, body }) => delay > 0 || Math.abs(air.speed) > LIVELY.air || Math.hypot(body.vx, body.vy) > LIVELY.pixels);
+  }
+
+  /** The pieces fly on, and the air of each burst gets to the letters that are further away. */
+  private scatter(dt: number) {
+    this.bursts.forEach((burst) => burst.advance(dt));
+    this.bursts.filter(({ over }) => over).forEach(({ buffers }) => this.renderer.forget(buffers));
+    this.bursts = this.bursts.filter(({ over }) => !over);
+
+    this.gusts.forEach((gust) => { gust.after -= dt; });
+    this.gusts.filter(({ after }) => after <= 0).forEach(({ body, vx, vy, spin }) => {
+      body.vx += vx;
+      body.vy += vy;
+      body.spin += spin;
+    });
+    this.gusts = this.gusts.filter(({ after }) => after > 0);
   }
 
   private animate(dt: number, time: number, sway: number) {
@@ -404,12 +509,24 @@ export class Balloons {
     const aim = pointer.inside ? { x: (pointer.x / width) * 2 - 1, y: 1 - (pointer.y / height) * 2 } : { x: 0, y: 0 };
     this.light.x += (aim.x - this.light.x) * ease;
     this.light.y += (aim.y - this.light.y) * ease;
+    this.scatter(dt);
     const { press } = this;
-    if (press && !press.dragging && (performance.now() - press.since) / 1000 > PUMP_AFTER) press.letter.puff = Math.min(PUMP_LIMIT, press.letter.puff + PUMP_RATE * dt);
+    const pumped = press && !press.dragging ? (performance.now() - press.since) / 1000 - PUMP_AFTER : 0;
+    if (press && pumped > 0) {
+      press.letter.puff = Math.min(PUMP_LIMIT, press.letter.puff + PUMP_RATE * dt);
+      if (!press.order) this.weaken(press);
+      if (pumped > press.patience && press.torn) this.pop(press, press.torn);
+    }
 
     const touched = pointer.inside ? this.bodies.at(pointer.x, pointer.y) : null;
     for (const letter of this.letters) {
       const { body, air, phase } = letter;
+      if (letter.missing) {
+        letter.missing = Math.max(0, letter.missing - dt);
+        if (letter.missing) continue;
+        this.blow(letter);
+      }
+      letter.strain = press?.letter === letter ? Math.min(1, Math.max(0, pumped / BURST.safe - 0.5)) : 0;
       const lift = Math.max(0, this.gone * 1.35 - (phase % 5) * 0.07);
       body.home.x = letter.rest.x + Math.sin(time * 0.8 + phase * 1.7) * 3 * sway + Math.sin(phase * 2.4) * lift * 90;
       body.home.y = letter.rest.y + Math.sin(time * 1.1 + phase * 2.3) * 4 * sway - lift * lift * height * 1.3;
@@ -466,11 +583,11 @@ export class Balloons {
   }
 
   private draw() {
-    const looks: LetterLook[] = this.letters.map((letter) => ({
+    const looks: LetterLook[] = this.letters.filter(({ missing }) => !missing).map((letter) => ({
       glyph: letter.glyph.buffers,
-      x: letter.body.x,
-      y: letter.body.y,
-      angle: letter.body.angle,
+      x: letter.body.x + letter.strain * TREMBLE.pixels * Math.sin(this.last * TREMBLE.pace),
+      y: letter.body.y + letter.strain * TREMBLE.pixels * Math.cos(this.last * TREMBLE.pace * 1.3),
+      angle: letter.body.angle + letter.strain * TREMBLE.angle * Math.sin(this.last * TREMBLE.pace * 0.8),
       tilt: letter.tilt,
       stretch: letter.stretch,
       em: letter.em,
@@ -479,6 +596,6 @@ export class Balloons {
       poke: letter.poke,
       colour: letter.colour,
     }));
-    this.renderer.draw(looks, this.options.wall, this.light);
+    this.renderer.draw([...looks, ...this.bursts.flatMap(({ looks: pieces }) => pieces)], this.options.wall, this.light);
   }
 }
