@@ -106,7 +106,7 @@
 
 .bomba input::placeholder {
   color: inherit;
-  opacity: 0.42;
+  opacity: 0.62;
 }
 
 .bomba > div:focus-within {

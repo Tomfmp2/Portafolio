@@ -92,7 +92,7 @@ div.escena {
 
 .renglon ::placeholder {
   color: inherit;
-  opacity: 0.62;
+  opacity: 0.8;
 }
 
 .renglon :focus-visible {

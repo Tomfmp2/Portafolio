@@ -36,8 +36,8 @@ const FREED = 0.3;
 const IDLE = { lasts: 25_000, every: 32 };
 /** Part of the height of the stage at which the road has nothing written on it. */
 const EMPTY_ROAD = 0.91;
-/** Part of the way to the sun after which it is under the header. */
-const DAZZLED = 0.66;
+/** Part of the way to the sun after which the sky is so light that the header has to be dark. */
+const DAZZLED = 0.21;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 

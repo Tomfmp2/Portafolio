@@ -114,6 +114,8 @@ void main() {
     float beam = smoothstep(1.36, 0.42, length((p.xy - vec2(-u_lamps[i].x * 0.30, -0.10)) / vec2(max(u_aspect, 1.0), 1.0)));
     light += u_colours[i] * through[i] * max(dot(n, to / far), 0.0) * straight * straight * mix(1.0, mix(0.13, 1.0, beam), u_spot);
   }
+  // The lamps hang next to the upper corners: without what they leave there, the header could not be read.
+  light *= 1.0 + 1.2 * u_spot * smoothstep(0.40, 0.95, p.y) * smoothstep(0.35, 0.95, abs(p.x) / max(u_aspect, 1.0));
   vec3 stone = pow(vec3(wall.g) * vec3(1.0, 0.988, 0.966), vec3(2.2));
   o_colour = vec4(seen(stone * light) + dither(), 1.0);
 }`;
