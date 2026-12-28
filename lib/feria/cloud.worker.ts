@@ -1,6 +1,4 @@
-import { solve, type Order } from "./cloud";
+import { serve } from "../helper";
+import { solve } from "./cloud";
 
-self.onmessage = ({ data }: MessageEvent<Order>) => {
-  const cloud = solve(data);
-  postMessage(cloud, { transfer: [cloud.buffer] });
-};
+serve(solve, (cloud) => [cloud.buffer]);

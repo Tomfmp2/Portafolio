@@ -112,3 +112,17 @@ export function smoothField(field: Float32Array<ArrayBuffer>, width: number, pas
   }
   return from;
 }
+
+export interface Drawing {
+  /** Coverage of each pixel. */
+  alpha: Uint8Array<ArrayBuffer>;
+  width: number;
+  height: number;
+  /** Times it is ironed out: for outlines that will be seen much larger than they were drawn. */
+  smooth?: number;
+}
+
+/** Distance to the outline of a drawing, as a share of its height and positive inside. */
+export function fieldOf({ alpha, width, height, smooth = 0 }: Drawing) {
+  return smoothField(signedDistance(alpha, width, height), width, smooth).map((distance) => distance / height);
+}

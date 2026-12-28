@@ -1,4 +1,5 @@
-import type { Drawing } from "./distance-field.worker";
+import { fieldOf, type Drawing } from "./distance-field";
+import { Helper } from "./helper";
 
 /** How much of each pixel is covered by what was painted on a transparent canvas. */
 export function coverageOf(pen: CanvasRenderingContext2D): Drawing {
@@ -9,19 +10,10 @@ export function coverageOf(pen: CanvasRenderingContext2D): Drawing {
   return { alpha, width, height };
 }
 
-let worker: Worker | null = null;
-/** Those who asked and have no answer yet. The worker answers in the same order. */
-const waiting: ((field: Float32Array) => void)[] = [];
+let helper: Helper<Drawing, Float32Array<ArrayBuffer>> | null = null;
 
-/**
- * Distance to the outline of a drawing, as a share of its height and positive inside.
- * It is measured away from the page, by one worker that everyone shares.
- */
+/** The distances of a drawing, measured away from the page by one worker that everyone shares. */
 export function measureField(drawing: Drawing) {
-  if (!worker) {
-    worker = new Worker(new URL("./distance-field.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<Float32Array>) => waiting.shift()?.(data);
-  }
-  worker.postMessage(drawing, [drawing.alpha.buffer]);
-  return new Promise<Float32Array>((resolve) => waiting.push(resolve));
+  helper ??= new Helper(new Worker(new URL("./distance-field.worker.ts", import.meta.url), { type: "module" }), fieldOf);
+  return helper.ask(drawing, [drawing.alpha.buffer]);
 }
