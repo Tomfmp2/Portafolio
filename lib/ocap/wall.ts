@@ -1,11 +1,9 @@
-import { CHANCE, Shader, WHOLE_CANVAS, chanceTexture } from "@/lib/gl";
-import { coverageOf, measureField } from "@/lib/measure-field";
+import { Concrete, DEPTH, NOISE, STANDING } from "@/lib/concrete";
+import { Shader, WHOLE_CANVAS, attach, bind, plate } from "@/lib/gl";
 
 /**
- * A wall of cast concrete with a word standing out of it, lit in real time.
- * It downloads nothing: the relief is computed once on the graphics card (the
- * grain, the air bubbles, the joints of the formwork, the letters) and every
- * frame only walks that relief to find what is in shadow.
+ * A wall of cast concrete with a word standing out of it, lit in real time:
+ * every frame walks its relief to find what is in shadow.
  *
  * Lengths are fractions of the height of the stage; y grows downwards.
  */
@@ -22,138 +20,12 @@ export interface Light {
   detail: number;
 }
 
-/** How far the letters stand out of the wall. */
-const DEPTH = 0.034;
-/** The field of the letters is smooth, so a fraction of the pixels is enough. */
-const FIELD_SCALE = 0.5;
-/** Each of the two passes that cast the wall is done in strips, one per frame, so that it never holds up the scroll. */
-const STRIPS = 6;
 /** Steps towards each light at full detail: among the letters, and in the grain of the concrete. */
 const STEPS = { letters: 26, grain: 6 };
 
 /** How much the film leans when it comes off, for each unit of aspect, and the radius of its fold. */
 const LEAN = 0.34;
 const CURL = { from: 0.05, to: 0.12 };
-
-/** 1 on top of the letters and 0 on the wall. The slope between them is wide enough in pixels not to show teeth. */
-const STANDING = `
-float standing(float d) {
-  float slope = max(0.0026, 2.8 / u_size.y);
-  return smoothstep(-slope, slope, d);
-}`;
-
-/** Random numbers, and the clouds made with them. Reading them compiles in a moment; working them out took seconds. */
-const NOISE = `
-uniform vec2 u_size;
-uniform sampler2D u_letters;
-uniform sampler2D u_chance;
-vec4 chance(ivec2 cell) { return texelFetch(u_chance, cell & ${CHANCE - 1}, 0); }
-float noise(vec2 p) {
-  ivec2 i = ivec2(floor(p));
-  vec2 f = fract(p);
-  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  vec4 a = chance(i), b = chance(i + ivec2(1, 0)), c = chance(i + ivec2(0, 1)), d = chance(i + ivec2(1, 1));
-  return mix(mix(a.x, b.x, f.x), mix(c.x, d.x, f.x), f.y);
-}
-float cloud(vec2 p, int octaves) {
-  float sum = 0.0, weight = 0.5;
-  for (int i = 0; i < octaves; i++) { sum += noise(p) * weight; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; weight *= 0.5; }
-  return sum / (1.0 - weight * 2.0);
-}
-/** Distance to the nearest joint of the formwork and to the nearest tie hole. */
-vec2 formwork(vec2 p) {
-  const vec2 PANEL = vec2(0.93, 0.62);
-  p.x += PANEL.x * 0.18;
-  vec2 cell = fract(p / PANEL) * PANEL;
-  vec2 corner = min(cell, PANEL - cell);
-  return vec2(min(corner.x, corner.y), length(corner - vec2(0.15, 0.12)));
-}
-${STANDING}`;
-
-/** First pass, the mould: small relief, distance to the edge of the letters and depth of the air bubbles. */
-const MOULD = `#version 300 es
-precision highp float;
-precision highp int;
-layout(location = 0) out vec4 o_mould;
-${NOISE}
-
-/** Bubbles of air caught against the formwork: many tiny ones and a few large. */
-float bubbles(vec2 p, float amount) {
-  ivec2 cell = ivec2(floor(p));
-  float depth = 0.0;
-  for (int i = 0; i < 9; i++) {
-    ivec2 at = cell + ivec2(i % 3 - 1, i / 3 - 1);
-    vec4 odds = chance(at + 97);
-    float radius = 0.035 + 0.20 * pow(odds.w, 9.0);
-    float hole = smoothstep(1.0, 0.45, length(vec2(at) + odds.xy - p) / radius) * radius;
-    depth = max(depth, hole * step(odds.z, amount));
-  }
-  return depth;
-}
-
-void main() {
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
-  float d = texture(u_letters, p * vec2(u_size.y / u_size.x, 1.0)).r;
-  // The edge of a cast is never perfect.
-  d += (noise(p * 46.0) - 0.5) * 0.0016 + (noise(p * 120.0) - 0.5) * 0.0005;
-
-  float patchy = smoothstep(0.38, 0.8, cloud(p * 2.6 + 20.0, 3));
-  float hole = bubbles(p * 34.0, 0.08 + 0.30 * patchy) * 0.0085 + bubbles(p * 90.0 + 50.0, 0.12 + 0.34 * patchy) * 0.0036;
-
-  float h = (cloud(p * 1.7, 3) - 0.5) * 0.0075;
-  h += (cloud(p * 19.0, 4) - 0.5) * 0.00075;
-  h += (noise(p * 430.0) - 0.5) * 0.00016;
-  h -= hole;
-  vec2 form = formwork(p);
-  float open = 1.0 - standing(d);
-  h -= open * smoothstep(0.0021, 0.0008, form.x + (noise(p * 160.0) - 0.5) * 0.0011) * 0.0042;
-  h += open * smoothstep(0.012, 0.0, form.x) * (noise(p * 14.0) - 0.35) * 0.0016;
-  h -= open * smoothstep(0.0118, 0.0092, form.y) * 0.013;
-  o_mould = vec4(h, d, hole, 1.0);
-}`;
-
-/** Second pass, the cast: height, colour of the concrete, how much sky reaches it, distance to the letters, and slope. */
-const CAST = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D u_mould;
-layout(location = 0) out vec4 o_relief;
-layout(location = 1) out vec4 o_slope;
-${NOISE}
-
-float height(ivec2 at) {
-  vec4 m = texelFetch(u_mould, clamp(at, ivec2(0), ivec2(u_size) - 1), 0);
-  return standing(m.g) * ${DEPTH.toFixed(3)} + m.r;
-}
-
-void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
-  vec4 mould = texelFetch(u_mould, at, 0);
-  vec2 slope = vec2(height(at + ivec2(1, 0)) - height(at - ivec2(1, 0)), height(at - ivec2(0, 1)) - height(at + ivec2(0, 1))) * u_size.y * 0.5;
-  float raised = standing(mould.g);
-  vec2 form = formwork(p);
-  float open = 1.0 - raised;
-
-  float tone = 0.67 + (cloud(p * 1.3 + 3.0, 5) - 0.5) * 0.21 + (cloud(p * 9.0, 4) - 0.5) * 0.06 + (noise(p * 620.0) - 0.5) * 0.035;
-  tone += raised * 0.035;
-  tone -= smoothstep(0.00012, 0.0011, mould.b) * 0.20;
-  // Rain leaves its marks under every edge that stops it.
-  float drip = smoothstep(0.42, 0.85, noise(vec2(p.x * 62.0, p.y * 1.1)) * 0.65 + noise(vec2(p.x * 210.0, p.y * 2.6)) * 0.35);
-  float below = 0.0;
-  for (int i = 1; i <= 8; i++) {
-    float above = texture(u_letters, (p - vec2(0.0, float(i) * 0.02)) * vec2(u_size.y / u_size.x, 1.0)).r;
-    below = max(below, smoothstep(-0.002, 0.004, above) * (1.0 - float(i) / 9.0));
-  }
-  tone -= open * below * drip * 0.17;
-  tone -= open * smoothstep(0.02, 0.0, form.x) * 0.035 * noise(p * 11.0);
-  tone -= open * smoothstep(0.0125, 0.0085, form.y) * 0.16;
-
-  // Corners get less of the sky.
-  float corner = 1.0 - open * smoothstep(-0.055, 0.0, mould.g) * 0.42;
-  o_relief = vec4(raised * ${DEPTH.toFixed(3)} + mould.r, tone, corner, mould.g);
-  o_slope = vec4(-slope, 0.0, 1.0);
-}`;
 
 const LIGHT = `#version 300 es
 precision highp float;
@@ -327,43 +199,26 @@ void main() {
 
 export class Wall {
   private readonly gl: WebGL2RenderingContext;
-  private readonly mouldShader: Shader;
-  private readonly castShader: Shader;
+  private readonly concrete: Concrete;
   private readonly lightShader: Shader;
   private readonly filmShader: Shader;
-  private readonly chance: WebGLTexture;
-  private readonly mouldTarget: WebGLFramebuffer;
-  private readonly castTarget: WebGLFramebuffer;
   private readonly litTarget: WebGLFramebuffer;
-  private field: WebGLTexture | null = null;
-  private mould: WebGLTexture | null = null;
-  private relief: WebGLTexture | null = null;
-  private slope: WebGLTexture | null = null;
   private lit: WebGLTexture | null = null;
-  private size = { width: 0, height: 0 };
-  /** Grows each time a wall is asked for: only the last one is cast. */
-  private order = 0;
-  private measuring = false;
-  private strip = 0;
+  private litSize = { width: 0, height: 0 };
 
-  /** Null when the browser cannot draw into textures with decimals, which the relief needs. */
+  /** Null when the browser cannot draw the relief of the concrete. */
   static create(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { antialias: false, depth: false, powerPreference: "high-performance" });
-    if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return null;
-    return new Wall(gl);
+    return gl && Concrete.possible(gl) ? new Wall(gl) : null;
   }
 
   private constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
-    this.mouldShader = new Shader(gl, WHOLE_CANVAS, MOULD);
-    this.castShader = new Shader(gl, WHOLE_CANVAS, CAST);
+    this.concrete = new Concrete(gl);
     this.lightShader = new Shader(gl, WHOLE_CANVAS, LIGHT);
     this.filmShader = new Shader(gl, WHOLE_CANVAS, FILM);
-    this.mouldTarget = gl.createFramebuffer()!;
-    this.castTarget = gl.createFramebuffer()!;
     this.litTarget = gl.createFramebuffer()!;
     gl.bindVertexArray(gl.createVertexArray());
-    this.chance = chanceTexture(gl);
   }
 
   /**
@@ -371,78 +226,29 @@ export class Wall {
    * Meanwhile the last wall that was lit is still on the canvas.
    */
   cast(width: number, height: number, draw: (pen: CanvasRenderingContext2D, width: number, height: number) => void) {
-    const sheet = document.createElement("canvas");
-    sheet.width = Math.round(width * FIELD_SCALE);
-    sheet.height = Math.round(height * FIELD_SCALE);
-    const pen = sheet.getContext("2d", { willReadFrequently: true })!;
-    draw(pen, sheet.width, sheet.height);
-    const order = ++this.order;
-    this.measuring = true;
-    void measureField(coverageOf(pen)).then((field) => {
-      if (order !== this.order) return;
-      this.measuring = false;
-      this.prepare({ width, height }, sheet, field);
-    });
+    this.concrete.cast({ width, height }, draw);
   }
 
-  /** What is still being measured will not be cast. */
   dispose() {
-    this.order++;
+    this.concrete.dispose();
   }
 
-  private prepare(size: { width: number; height: number }, sheet: HTMLCanvasElement, field: Float32Array) {
-    const { gl } = this;
-    this.size = size;
-    for (const old of [this.field, this.mould, this.relief, this.slope, this.lit]) gl.deleteTexture(old);
-    this.field = this.texture(gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sheet.width, sheet.height, 0, gl.RED, gl.FLOAT, field);
-    const plate = (filter: number, format: number = gl.RGBA16F) => {
-      const texture = this.texture(filter);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, format, size.width, size.height);
-      return texture;
-    };
-    this.mould = plate(gl.NEAREST);
-    this.relief = plate(gl.LINEAR);
-    this.slope = plate(gl.NEAREST);
-    this.lit = plate(gl.NEAREST, gl.RGBA8);
-    this.attach(this.mouldTarget, [this.mould]);
-    this.attach(this.castTarget, [this.relief, this.slope]);
-    this.attach(this.litTarget, [this.lit]);
-    this.strip = 0;
-  }
-
-  /** Does the next strip. True when the whole wall is ready to be lit. */
+  /** Does the next part of the wall. True when all of it is ready to be lit. */
   advance() {
-    if (this.measuring || !this.relief || !this.mouldShader.ready || !this.castShader.ready || !this.lightShader.ready || !this.filmShader.ready) return false;
-    if (this.strip >= STRIPS * 2) return true;
-    const { gl, size: { width, height } } = this;
-    const moulding = this.strip < STRIPS;
-    const shader = moulding ? this.mouldShader : this.castShader;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, moulding ? this.mouldTarget : this.castTarget);
-    gl.viewport(0, 0, width, height);
-    shader.use();
-    this.bind(shader, "u_letters", this.field, 0);
-    this.bind(shader, "u_chance", this.chance, 1);
-    if (!moulding) this.bind(shader, "u_mould", this.mould, 2);
-    gl.uniform2f(shader.at("u_size"), width, height);
-    const from = Math.floor((height * (this.strip % STRIPS)) / STRIPS);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(0, from, width, Math.ceil(height / STRIPS) + 1);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.SCISSOR_TEST);
-    this.strip++;
-    return this.strip >= STRIPS * 2;
+    return this.concrete.advance() && this.lightShader.ready && this.filmShader.ready;
   }
 
   /** Lights the wall. While it is under the film, what is seen is up to `peel`. */
   light({ sun, sunColour, sky, orb, seconds, detail }: Light, covered: boolean) {
-    const { gl, lightShader: shader, size: { width, height } } = this;
+    const { gl, lightShader: shader, concrete: { size, relief, slope } } = this;
+    const { width, height } = size;
     if (gl.canvas.width !== width || gl.canvas.height !== height) Object.assign(gl.canvas, { width, height });
+    if (covered) this.keepLit(size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, covered ? this.litTarget : null);
     gl.viewport(0, 0, width, height);
     shader.use();
-    this.bind(shader, "u_relief", this.relief, 0);
-    this.bind(shader, "u_slope", this.slope, 1);
+    bind(gl, shader, "u_relief", relief, 0);
+    bind(gl, shader, "u_slope", slope, 1);
     gl.uniform2f(shader.at("u_size"), width, height);
     gl.uniform3fv(shader.at("u_sun"), sun);
     gl.uniform3fv(shader.at("u_sunColour"), sunColour);
@@ -455,39 +261,27 @@ export class Wall {
 
   /** Draws the last light with part of the film still on the wall: from 0, all of it, to 1. */
   peel(progress: number) {
-    const { gl, filmShader: shader, size: { width, height } } = this;
+    const { gl, filmShader: shader, concrete: { size: { width, height }, chance } } = this;
     const aspect = width / height, lean = Math.atan(aspect * LEAN);
     const curl = CURL.from + (CURL.to - CURL.from) * progress;
     const end = aspect * Math.sin(lean) + Math.cos(lean) + curl * 1.4;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     shader.use();
-    this.bind(shader, "u_lit", this.lit, 0);
-    this.bind(shader, "u_chance", this.chance, 1);
+    bind(gl, shader, "u_lit", this.lit, 0);
+    bind(gl, shader, "u_chance", chance, 1);
     gl.uniform2f(shader.at("u_size"), width, height);
     gl.uniform4f(shader.at("u_fold"), -Math.sin(lean), -Math.cos(lean), -curl * 1.4 + (end + curl * 1.4) * progress ** 1.12, curl);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  private attach(target: WebGLFramebuffer, textures: WebGLTexture[]) {
+  /** Room for the light that is seen through the film. */
+  private keepLit(size: { width: number; height: number }) {
     const { gl } = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-    textures.forEach((texture, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, texture, 0));
-    gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
-  }
-
-  private texture(filter: number) {
-    const { gl } = this;
-    const texture = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
-    return texture;
-  }
-
-  private bind(shader: Shader, name: string, texture: WebGLTexture | null, unit: number) {
-    const { gl } = this;
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.uniform1i(shader.at(name), unit);
+    if (size.width === this.litSize.width && size.height === this.litSize.height) return;
+    this.litSize = size;
+    gl.deleteTexture(this.lit);
+    this.lit = plate(gl, gl.NEAREST, size, gl.RGBA8);
+    attach(gl, this.litTarget, [this.lit]);
   }
 }

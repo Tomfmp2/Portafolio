@@ -52,6 +52,32 @@ export class Shader {
   }
 }
 
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** A texture that ends at its edges and, with a size, has room to draw on it. */
+export function plate(gl: WebGL2RenderingContext, filter: number, size?: Size, format: number = gl.RGBA16F) {
+  const texture = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+  if (size) gl.texStorage2D(gl.TEXTURE_2D, 1, format, size.width, size.height);
+  return texture;
+}
+
+export function attach(gl: WebGL2RenderingContext, target: WebGLFramebuffer, textures: WebGLTexture[]) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+  textures.forEach((texture, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, texture, 0));
+  gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+}
+
+export function bind(gl: WebGL2RenderingContext, shader: Shader, name: string, texture: WebGLTexture | null, unit: number) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.uniform1i(shader.at(name), unit);
+}
+
 /** Side of the square of random numbers. A power of two. */
 export const CHANCE = 256;
 
