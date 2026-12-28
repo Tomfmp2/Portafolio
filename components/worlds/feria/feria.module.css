@@ -1,0 +1,322 @@
+.escena {
+  --cian: #2fd6d8;
+  --magenta: #e55fdf;
+  --amarillo: #e4dc3f;
+  color: #141414;
+  font-family: var(--font-anybody), system-ui, sans-serif;
+  transition: color 0.2s;
+}
+
+.escena[data-noche] {
+  color: #f5f5f5;
+}
+
+/* The wall before there is a wall. */
+.sala {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  background: #d6d4cf;
+}
+
+.escena[data-noche] .sala {
+  background: #2b2226;
+}
+
+.sala canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.sala canvas[data-lista] {
+  opacity: 1;
+}
+
+.nube {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.nube:active {
+  cursor: grabbing;
+}
+
+.nube:focus-visible {
+  outline-offset: -0.8rem;
+}
+
+/* Each one is over the lamp that the canvas draws there, and takes the pointer for it. */
+.lamparas {
+  position: absolute;
+  top: 0.55rem;
+  left: 50%;
+  display: flex;
+  justify-content: space-between;
+  width: calc(44vw + 3rem);
+  transform: translateX(-50%);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.lamparas[data-dicho] {
+  visibility: visible;
+}
+
+.lamparas button {
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.lamparas[data-dicho] button {
+  pointer-events: auto;
+}
+
+.pie {
+  position: absolute;
+  bottom: 5.5svh;
+  left: var(--margen);
+  display: grid;
+  align-items: end;
+  width: min(56vw, 25em);
+  font-size: clamp(1.35rem, 2.15vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.13;
+  letter-spacing: -0.015em;
+  pointer-events: none;
+}
+
+.pie p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.pie p + p {
+  margin-top: 0.55em;
+  font-size: max(0.68em, 1rem);
+  font-weight: 560;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.accion {
+  position: absolute;
+  right: var(--margen);
+  bottom: 5.5svh;
+  display: grid;
+  justify-items: end;
+  align-items: end;
+  pointer-events: none;
+}
+
+.pie > div,
+.accion > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.35s, visibility 0.35s;
+}
+
+.pie > div[data-dicho],
+.accion > [data-dicho] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.accion > [data-dicho] {
+  pointer-events: auto;
+}
+
+.accion a {
+  color: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.3em;
+  transition: opacity 0.35s, visibility 0.35s, text-underline-offset 0.25s var(--suave);
+}
+
+.accion a:hover {
+  text-underline-offset: 0.5em;
+}
+
+/* Ink where the three lamps are blocked. When it comes off the wall, each one shows its own shadow. */
+.accion button {
+  min-height: 3.5rem;
+  padding: 0 1.5rem;
+  border: 0;
+  background: #141414;
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 750;
+  transition: opacity 0.35s, visibility 0.35s, transform 0.3s var(--suave), box-shadow 0.3s var(--suave);
+}
+
+.accion button:is(:hover, :focus-visible) {
+  transform: translateY(-0.4rem);
+  box-shadow: 0 0.45rem 0 var(--magenta), -0.5rem 0.75rem 0 var(--amarillo), 0.5rem 0.75rem 0 var(--cian);
+}
+
+/* A finger leaves no pointer over it. */
+@media (hover: none) {
+  .accion button:hover:not(:focus-visible) {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+.accion button:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Without WebGL the name is printed on the wall, in the same inks. */
+.escena[data-plana] .sala {
+  background: #e3e2df;
+}
+
+.plano {
+  position: absolute;
+  inset: 11svh var(--margen) 24svh;
+  display: grid;
+  align-content: center;
+  gap: 2.5svh;
+  margin: 0;
+  font-weight: 900;
+  font-stretch: 100%;
+  line-height: 0.8;
+  isolation: isolate;
+}
+
+/* Each row is as wide as the page: these are its widths in sizes of the letter, for each stretch. */
+.plano > [aria-hidden] {
+  --letras: 2.8;
+  display: flex;
+  justify-content: space-between;
+  font-size: calc((100vw - 2 * var(--margen)) / var(--letras));
+}
+
+.plano > [aria-hidden]:last-child {
+  --letras: 4.15;
+}
+
+@media (min-aspect-ratio: 3/2) {
+  .plano { font-stretch: 150%; }
+  .plano > [aria-hidden] { --letras: 4.4; }
+  .plano > [aria-hidden]:last-child { --letras: 6.3; }
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .plano { font-stretch: 60%; }
+  .plano > [aria-hidden] { --letras: 1.55; }
+  .plano > [aria-hidden]:last-child { --letras: 2.45; }
+}
+
+.plano > span > span {
+  margin-inline: -0.03em;
+  mix-blend-mode: multiply;
+}
+
+.plano > span > span:nth-child(3n + 1) { color: var(--cian); }
+.plano > span > span:nth-child(3n + 2) { color: var(--magenta); }
+.plano > span > span:nth-child(3n) { color: var(--amarillo); }
+
+@media (max-width: 820px) {
+  /* Under the name and the index. */
+  .lamparas {
+    top: 3.6rem;
+    width: calc(44vw + 2.6rem);
+  }
+
+  .lamparas button {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+
+  .pie {
+    right: var(--margen);
+    bottom: calc(3.4svh + 4.6rem);
+    width: auto;
+    font-size: clamp(1.2rem, 5.6vw, 1.7rem);
+  }
+
+  .accion {
+    right: auto;
+    bottom: 3.4svh;
+    left: var(--margen);
+    justify-items: start;
+  }
+}
+
+/* A phone lying down. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .lamparas {
+    top: 0.3rem;
+    width: calc(30vw + 2.6rem);
+  }
+
+  .pie {
+    right: auto;
+    bottom: 4svh;
+    width: 62vw;
+    font-size: 1.1rem;
+  }
+
+  .pie p + p {
+    margin-top: 0.2em;
+    font-size: 0.9rem;
+  }
+
+  .accion {
+    right: var(--margen);
+    bottom: 4svh;
+    left: auto;
+  }
+
+  .accion button {
+    min-height: 2.8rem;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /*
+     * It is the same wall as in the last world, with the same light on it: once the letters have
+     * sunk into the concrete, one takes the place of the other and nobody sees it happen.
+     */
+    .sala {
+      animation: releva linear backwards;
+      animation-timeline: --mundo;
+      animation-range: contain calc(var(--entrada) * 0.32) contain calc(var(--entrada) * 0.42);
+    }
+
+    /* What belongs to another scene is still there for the keyboard: the page goes to where it is. */
+    .lamparas,
+    .pie > div,
+    .accion > * {
+      visibility: visible;
+    }
+
+    .lamparas:not([data-dicho]) {
+      opacity: 0;
+    }
+  }
+}
+
+@keyframes releva {
+  from { opacity: 0; }
+}

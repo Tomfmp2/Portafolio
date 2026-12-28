@@ -1,0 +1,227 @@
+.escena {
+  color: #141414;
+  font-family: var(--font-plex), system-ui, sans-serif;
+  font-weight: 500;
+  transition: color 0.6s;
+}
+
+.muro {
+  position: absolute;
+  inset: 0;
+  background: #c4c2bd;
+}
+
+.escena[data-noche] {
+  color: #f5f5f5;
+}
+
+/* Without WebGL, or until it is ready, there is no concrete and no orb, but night falls just the same. */
+.escena[data-plana] .muro {
+  transition: background 0.6s;
+}
+
+.escena[data-noche] .muro {
+  background: #252128;
+}
+
+.escena canvas {
+  touch-action: pan-y;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.escena canvas[data-lista] {
+  opacity: 1;
+}
+
+.plano {
+  position: absolute;
+  inset: 12svh 0 auto;
+  margin: 0;
+  font-size: 34vw;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-align: center;
+}
+
+.pie {
+  --enlace: 13rem;
+  position: absolute;
+  right: calc(var(--margen) + var(--enlace));
+  bottom: 5.5svh;
+  left: var(--margen);
+  display: grid;
+  gap: 0.6em;
+  align-items: end;
+  font-size: clamp(1.35rem, 2.7vw, 2.9rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.frase {
+  max-width: 27em;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.agente p {
+  margin: 0;
+}
+
+.agente .pregunta {
+  opacity: 0.7;
+}
+
+.agente .respuesta {
+  max-width: 24em;
+  min-height: 1.12em;
+  text-wrap: pretty;
+}
+
+.agente .fuente {
+  margin-top: 0.7em;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  letter-spacing: 0;
+  opacity: 0.85;
+}
+
+.escribir {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 23em;
+  margin-top: 0.55em;
+  border-bottom: 2px solid rgb(255 255 255 / 0.35);
+  transition: border-color 0.2s;
+}
+
+.escribir:focus-within {
+  border-color: #fff;
+}
+
+.escribir input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.28em 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  letter-spacing: inherit;
+}
+
+.escribir input::placeholder {
+  color: inherit;
+  opacity: 0.68;
+}
+
+.escribir button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  border-radius: 50%;
+  background: #f5f5f5;
+  color: #141414;
+  transition: transform 0.3s var(--suave);
+}
+
+.escribir button:hover {
+  transform: translateY(-0.2rem);
+}
+
+.escribir svg {
+  width: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.codigo {
+  position: absolute;
+  right: var(--margen);
+  bottom: 5.5svh;
+  color: inherit;
+  font-size: 0.95rem;
+  text-underline-offset: 0.25em;
+}
+
+@media (max-width: 700px) {
+  .pie {
+    --enlace: 0rem;
+    bottom: 8.5svh;
+    font-size: 1.4rem;
+  }
+
+  .codigo {
+    right: auto;
+    bottom: 2.6svh;
+    left: var(--margen);
+    font-size: 0.9rem;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* By day it says what it is, and by night, in the same place, it answers. */
+    .frase,
+    .agente {
+      grid-area: 1 / 1;
+      transition: opacity 0.5s;
+    }
+
+    .escena[data-noche] .frase,
+    .escena:not([data-noche]) .agente {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* The last world comes off the wall like a film: the canvas draws it, and lets it be seen until then. */
+    .escena:not([data-plana]) .muro {
+      animation: descubre step-end backwards;
+      animation-timeline: --mundo;
+      animation-range: contain 0svh contain var(--entrada);
+    }
+
+    .escena[data-plana] .muro {
+      animation: sube cubic-bezier(0.3, 0, 0.35, 1) both;
+      animation-timeline: --mundo;
+      animation-range: contain 0svh contain var(--entrada);
+    }
+
+    .pie,
+    .codigo {
+      animation: asoma linear backwards, calla linear forwards;
+      animation-timeline: --mundo;
+      animation-range:
+        contain calc(var(--entrada) * 0.7) contain calc(var(--entrada) * 0.96),
+        contain calc(var(--largo) - 18svh) contain calc(var(--largo) + 8svh);
+    }
+  }
+}
+
+@keyframes asoma {
+  from { opacity: 0; pointer-events: none; }
+}
+
+/* What comes next is on this same wall. */
+@keyframes calla {
+  to { opacity: 0; pointer-events: none; }
+}
+
+@keyframes sube {
+  from { transform: translateY(100svh); }
+}
+
+@keyframes descubre {
+  from { background: none; }
+}

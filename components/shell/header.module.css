@@ -1,0 +1,131 @@
+.cabecera {
+  --color: var(--tinta);
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 0.7rem var(--margen);
+  color: var(--color);
+  pointer-events: none;
+  transition: color 0.3s;
+}
+
+.cabecera > * {
+  pointer-events: auto;
+}
+
+/* Worlds that change from light to dark while they are on stage: see hooks/use-header.ts. */
+:global(.oscuro-ocap) .cabecera[data-mundo="ocap"],
+:global(.oscuro-feria) .cabecera[data-mundo="feria"],
+:global(.oscuro-taller) .cabecera[data-mundo="taller"],
+:global(.oscuro-trayectoria) .cabecera[data-mundo="trayectoria"] {
+  --color: #f5f5f5;
+}
+
+.marca,
+.abrir,
+.idioma {
+  transition: opacity 0.25s, visibility 0.25s;
+}
+
+:global(.texto-arriba) .cabecera > :is(.marca, .abrir, .idioma) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.marca {
+  margin-right: auto;
+  padding: 0.6rem 0;
+  color: inherit;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+}
+
+.abrir,
+.idioma {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 650;
+}
+
+.idioma:hover,
+.abrir:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.abrir {
+  display: none;
+}
+
+.indice {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--tinta);
+}
+
+.indice[open] {
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+
+.indice ul {
+  display: grid;
+  grid-auto-rows: 1fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.indice a {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-height: 3rem;
+  padding: 0 var(--margen);
+  background: var(--fondo);
+  color: var(--letra);
+  font-size: min(10.5vw, 8.6dvh);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  text-decoration: none;
+}
+
+.indice li { --letra: var(--tinta); }
+.indice li[data-mundo="aire"] { --fondo: var(--naranja); }
+.indice li[data-mundo="ocap"] { --fondo: #a3a19c; }
+.indice li[data-mundo="feria"] { --fondo: #e55fdf; }
+.indice li[data-mundo="api"] { --fondo: #1fd17a; }
+.indice li[data-mundo="taller"] { --fondo: #f9b800; }
+.indice li[data-mundo="trayectoria"] { --fondo: #141c33; --letra: #ffd9a8; }
+.indice li[data-mundo="contacto"] { --fondo: var(--naranja); }
+
+.indice > button {
+  min-height: 3.6rem;
+  border: 0;
+  background: var(--tinta);
+  color: #fff;
+  font-weight: 650;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .abrir {
+    display: inline-flex;
+  }
+}

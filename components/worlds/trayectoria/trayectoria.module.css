@@ -1,0 +1,153 @@
+.mundo {
+  /* The trip follows the scroll even where the worlds do not cover one another. */
+  min-height: calc(100svh + var(--largo));
+}
+
+.escena {
+  color: #f3efe6;
+  font-family: var(--font-overpass), system-ui, sans-serif;
+}
+
+.noche {
+  position: absolute;
+  inset: 0;
+  background: #06080c;
+}
+
+.noche canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.luces {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.luces:focus-visible {
+  outline-offset: -8px;
+}
+
+/* All the stops are in the same place of the sky; only the one where the car is can be seen. */
+.paradas {
+  position: absolute;
+  top: 4.6rem;
+  right: calc(var(--margen) + 1rem);
+  left: var(--margen);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.paradas li {
+  position: absolute;
+  max-width: 27em;
+  font-size: clamp(1.4rem, 2.75vw, 3.6rem);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+/* The sun comes up in the middle. */
+@media (min-aspect-ratio: 1/1) {
+  .paradas li:last-child {
+    max-width: calc(43vw - var(--margen));
+  }
+}
+
+.paradas li[data-aqui] {
+  opacity: 1;
+}
+
+.paradas li[data-aqui] a {
+  pointer-events: auto;
+}
+
+.paradas a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.18em;
+  transition: text-underline-offset 0.25s var(--suave);
+}
+
+.paradas a:hover {
+  text-underline-offset: 0.3em;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .paradas {
+    top: 4.1rem;
+    right: var(--margen);
+  }
+
+  .paradas li {
+    font-size: clamp(1.15rem, 5.6vw, 2.6rem);
+  }
+}
+
+/* A phone lying down: the town and the car are right under the header. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .paradas {
+    top: 3.5rem;
+  }
+
+  .paradas li {
+    max-width: 47em;
+    font-size: 1.1rem;
+  }
+}
+
+/* Without WebGL the paint is on the road all the same, laid down with CSS. */
+.plano {
+  position: absolute;
+  inset: 40% 0 0;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  margin: 0;
+  overflow: hidden;
+  font-weight: 800;
+  line-height: 0.82;
+}
+
+/* Each word is as wide as the lane where it is: the first one is farther away. */
+.plano span {
+  font-size: calc(74vw / (var(--letras) * 0.62));
+  transform: perspective(60svh) rotateX(38deg) scaleY(var(--largo-pintura, 1));
+  transform-origin: 50% 100%;
+}
+
+.plano span:first-child {
+  font-size: calc(38vw / (var(--letras) * 0.62));
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Until the start, nothing: the plate that fills the screen belongs to the last world. */
+    .noche {
+      animation: aparece linear backwards, anochece linear backwards;
+      animation-timeline: --mundo;
+      animation-range: contain 0svh contain 1svh, contain calc(var(--entrada) * 0.77) contain calc(var(--entrada) * 0.93);
+    }
+  }
+}
+
+@keyframes aparece {
+  from { opacity: 0; pointer-events: none; }
+}
+
+@keyframes anochece {
+  from { background-color: transparent; }
+}

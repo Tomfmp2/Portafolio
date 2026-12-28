@@ -1,0 +1,41 @@
+/* It wears the letters and the ink of the world it is in: see Hand.tsx. */
+.mano {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 45;
+  margin: 0;
+  padding: 0.5rem 1rem 0.55rem;
+  border-radius: 99px;
+  background: var(--tinta-mano, var(--tinta));
+  color: var(--papel-mano, #fff);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(var(--x, 50vw), var(--y, 50vh)) translate(1.3rem, 1.1rem) scale(0.8);
+  transform-origin: 0 0;
+  transition: opacity 0.18s, transform 0.28s var(--suave);
+}
+
+.mano[data-dice] {
+  opacity: 1;
+  transform: translate(var(--x), var(--y)) translate(1.3rem, 1.1rem);
+}
+
+/* Next to the right edge it moves over to the other side of the pointer. */
+.mano[data-lado="izquierda"] {
+  transform-origin: 100% 0;
+}
+
+.mano[data-dice][data-lado="izquierda"] {
+  transform: translate(var(--x), var(--y)) translate(calc(-100% - 0.7rem), 1.1rem);
+}
+
+/* A finger has nothing to hang it from: it is said over the thing, and it goes away by itself. */
+.mano[data-dedo] {
+  transform: translate(var(--x), var(--y)) translate(-50%, -50%);
+  transition: opacity 0.4s;
+}
