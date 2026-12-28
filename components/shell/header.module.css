@@ -99,7 +99,7 @@
 .indice li { --letra: var(--tinta); }
 .indice li[data-mundo="aire"] { --fondo: var(--naranja); }
 .indice li[data-mundo="ocap"] { --fondo: #a3a19c; }
-.indice li[data-mundo="feria"] { --fondo: #ffb9cb; --letra: #b00d20; }
+.indice li[data-mundo="feria"] { --fondo: #e55fdf; }
 .indice li[data-mundo="api"] { --fondo: #1fd17a; }
 .indice li[data-mundo="taller"] { --fondo: #f9b800; }
 .indice li[data-mundo="trayectoria"] { --fondo: #141c33; --letra: #ffd9a8; }

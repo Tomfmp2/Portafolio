@@ -9,8 +9,8 @@ import { WORLDS, type WorldId } from "@/lib/worlds";
 export const PACE = {
   aire: { opens: 0, stays: 0.9 },
   ocap: { opens: 1.1, stays: 4.4 },
-  feria: { opens: 0.75, stays: 2.85 },
-  api: { opens: 0.75, stays: 4.3 },
+  feria: { opens: 1.3, stays: 6.8 },
+  api: { opens: 0.85, stays: 4.3 },
   taller: { opens: 1, stays: 5.1 },
   trayectoria: { opens: 1.1, stays: 6.3 },
   contacto: { opens: 1.9, stays: 2.4 },

@@ -174,23 +174,15 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    /* The three drums roll in one after the other. */
+    /* The number is already on the wall, in the shadow of a green lamp: the drums only have to take its place. */
     .tambor {
-      --una: calc(var(--margen) + (100vw - 2 * var(--margen)) / 3);
-      --dos: calc(var(--margen) + (100vw - 2 * var(--margen)) * 2 / 3);
-      animation: rueda linear backwards;
+      animation: releva linear backwards;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain var(--entrada);
+      animation-range: contain calc(var(--entrada) * 0.74) contain calc(var(--entrada) * 0.96);
     }
   }
 }
 
-@keyframes rueda {
-  0% { clip-path: polygon(0 100%, 0 100%, var(--una) 100%, var(--una) 100%, var(--dos) 100%, var(--dos) 100%, 100% 100%, 100% 100%); }
-  20% { clip-path: polygon(0 100%, 0 78%, var(--una) 78%, var(--una) 100%, var(--dos) 100%, var(--dos) 100%, 100% 100%, 100% 100%); }
-  40% { clip-path: polygon(0 100%, 0 36%, var(--una) 36%, var(--una) 78%, var(--dos) 78%, var(--dos) 100%, 100% 100%, 100% 100%); }
-  60% { clip-path: polygon(0 100%, 0 7%, var(--una) 7%, var(--una) 36%, var(--dos) 36%, var(--dos) 78%, 100% 78%, 100% 100%); }
-  75% { clip-path: polygon(0 100%, 0 0, var(--una) 0, var(--una) 12%, var(--dos) 12%, var(--dos) 42%, 100% 42%, 100% 100%); }
-  88% { clip-path: polygon(0 100%, 0 0, var(--una) 0, var(--una) 0, var(--dos) 0, var(--dos) 11%, 100% 11%, 100% 100%); }
-  100% { clip-path: polygon(0 100%, 0 0, var(--una) 0, var(--una) 0, var(--dos) 0, var(--dos) 0, 100% 0, 100% 100%); }
+@keyframes releva {
+  from { opacity: 0; }
 }

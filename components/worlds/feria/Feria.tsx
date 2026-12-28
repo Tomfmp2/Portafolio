@@ -1,43 +1,62 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Great_Vibes } from "next/font/google";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
 import { useDarkWorld } from "@/hooks/use-dark-world";
 import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
+import { Concrete } from "@/lib/concrete";
 import { links } from "@/lib/content";
-import { paceOf } from "@/lib/pace";
-import { Glass, type Frame } from "@/lib/feria/glass";
-import { Slider, Snow, type Point } from "@/lib/feria/shake";
-import { loadBitmap } from "@/lib/gl";
+import { orderOf, type Box, type Picture, type Stage } from "@/lib/feria/pictures";
+import { Room } from "@/lib/feria/room";
+import { CUES, Show } from "@/lib/feria/show";
+import { Solver } from "@/lib/feria/solver";
+import { ORB, orbRadius } from "@/lib/ocap/evening";
+import { PACE, paceOf } from "@/lib/pace";
+import { Steady } from "@/lib/steady";
+import { fill } from "@/lib/text";
+import { anybody } from "../fonts";
 import css from "./feria.module.css";
 
-// The lettering of the real site.
-const vibes = Great_Vibes({ subsets: ["latin"], weight: "400", variable: "--font-vibes", preload: false });
+/** The same as in the last world: with other pixels it would not be the same wall. */
+const MAX_PIXELS = 1_800_000;
+const MIN_RATIO = 1.2;
+/** Radians that the cloud turns when it is dragged from side to side of the stage, and most that it leans. */
+const TURN = 3.4;
+const TILT = 0.5;
+/** Radians per second that an arrow key gives to the cloud, and those of the push that shows that it can be turned. */
+const KEY_PUSH = 5;
+const GREETING = { push: 2.4, after: 900 };
+const KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+/** Pixels that a finger may move and still be a tap. */
+const TAP = 9;
+/** The answer that the next world opens with. */
+const FIRST_ANSWER = [2, 0, 0];
+const LETTERS = ["FERIA", "MÁGICA"];
 
-/** The site as it is at two sizes, and where its snow globe is. The poster in feria.module.css copies the same measures. */
-const SITE = {
-  wide: { src: "/feria/sitio.webp", width: 1270, height: 794, globe: { x: 635, y: 590 } },
-  tall: { src: "/feria/sitio-alto.webp", width: 390, height: 844, globe: { x: 195, y: 500 } },
-};
-const LIGHT = "/feria/luz.webp";
-const PAPER = [1, 0.725, 0.796] as const;
-const MAX_PIXELS = 3_000_000;
+/** Screens in which there is something to say about each scene. */
+const SAID = [
+  { act: "title", from: PACE.feria.opens - 0.16, to: CUES.ride.from + 0.1 },
+  { act: "ride", from: CUES.ride.to - 0.12, to: CUES.sky.from + 0.1 },
+  { act: "sky", from: CUES.sky.to - 0.1, to: CUES.raffle.from + 0.1 },
+  { act: "raffle", from: CUES.raffle.to - 0.12, to: CUES.answer.from + 0.06 },
+] as const;
+type Said = (typeof SAID)[number]["act"];
+/** Screens in which the room is dark: until the lamps part, and while there are fireworks. */
+const isNight = (screens: number) => screens < 0.84 || (screens > CUES.sky.from + 0.16 && screens < CUES.raffle.from + 0.34);
 
-/** Screens of scroll that the poster takes to arrive, and those in which the glass opens. */
-const ARRIVAL = 0.75;
-const OPENING = { from: 0.5, to: 1.3 };
-/** Seconds that the dome waits where it was left before it goes back over the globe. */
-const PATIENCE = 2.4;
-/** Speed that an arrow key gives to the dome, in radii per second. */
-const KEY_PUSH = 2.6;
-const KEYS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const draw3 = () => Array.from({ length: 3 }, () => Math.floor(Math.random() * 10));
 
-const clamp = (x: number) => Math.min(1, Math.max(0, x));
-const ease = (x: number) => x * x * (3 - 2 * x);
+/** Where the next world is going to write its first answer, in half heights of the stage. */
+function answerBox(next: Element | null | undefined, width: number, height: number): Box | null {
+  const place = next?.querySelector<HTMLElement>("[data-cifras]");
+  if (!place?.offsetWidth) return null;
+  const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = place;
+  const half = height / 2;
+  return { left: (left - width / 2) / half, top: top / half - 1, width: offsetWidth / half, height: offsetHeight / half };
+}
 
 export default function Feria() {
   const { t: { feria } } = useLanguage();
@@ -45,183 +64,207 @@ export default function Feria() {
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const grip = useRef<HTMLButtonElement>(null);
-  const sheet = useRef<HTMLPictureElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
-  const text = useRef<HTMLParagraphElement>(null);
-  const near = useNear(section, "60%");
+  const foot = useRef<HTMLDivElement>(null);
+  const near = useNear(section, "110%");
   const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);
-  const [open, setOpen] = useState(false);
-  useDarkWorld("feria", open);
+  const [lit, setLit] = useState(false);
+  const [said, setSaid] = useState<Said | null>(null);
+  const [night, setNight] = useState(true);
+  const [turned, setTurned] = useState(false);
+  const [launched, setLaunched] = useState(false);
+  const [number, setNumber] = useState("");
+  useDarkWorld("feria", night && !flat);
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ slider: new Slider(), hand: null as Point | null, touched: 0, opening: 0, arrived: false, visible: false, radius: 1 });
+  const scene = useRef({ show: null as Show | null, screens: 0, visible: false, redraw: null as ((digits: number[]) => void) | null, held: null as { x: number; y: number; yaw: number; moved: boolean } | null });
 
   useTravel(section, (screens, visible) => {
     const timeline = !still && CSS.supports("animation-timeline: view()");
-    const travelled = screens - (timeline ? ARRIVAL : 0);
-    const opening = clamp((travelled - OPENING.from) / (OPENING.to - OPENING.from));
-    Object.assign(scene.current, { opening, visible: visible && screens > -0.02, arrived: visible && travelled > -0.04 && opening === 0 });
-    setOpen(opening === 1);
+    const at = timeline ? screens : PACE.feria.opens + 0.3;
+    scene.current.screens = at;
+    scene.current.visible = visible;
+    setSaid(SAID.find(({ from, to }) => at > from && at < to)?.act ?? null);
+    setNight(isNight(at));
   });
 
   useEffect(() => {
-    const box = stage.current;
     const el = canvas.current;
-    if (!near || !box) return;
+    const box = stage.current;
+    if (!near || !el || !box) return;
+    const gl = el.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
+    if (!gl || !Concrete.possible(gl)) return setFlat(true);
     const { current: state } = scene;
-    const { slider } = state;
-    const snow = new Snow();
-    let glass: Glass | null = null;
-    let shown: string | null = null;
-    let home: Point = { x: 0, y: 0 };
-    let greeted = false;
-    let gripped = "";
+    const wall = new Concrete(gl);
+    const room = new Room(gl);
+    const show = state.show = new Show();
+    const solver = new Solver();
+    const steady = new Steady();
     let frame = 0;
     let last = 0;
+    let order = 0;
     let cancelled = false;
+    let arrived = 0;
+    let set: Stage = { aspect: 1, floor: 0, family: "" };
+    let digits = draw3();
 
-    const place = () => {
-      const { clientWidth: width, clientHeight: height } = box;
-      const site = width < height ? SITE.tall : SITE.wide;
-      const scale = Math.max(width / site.width, height / site.height);
-      const photo: Frame = {
-        left: (width - site.width * scale) / 2,
-        top: site === SITE.tall ? 0 : (height - site.height * scale) / 2,
-        width: site.width * scale,
-        height: site.height * scale,
-      };
-      const radius = Math.min(width * 0.36, height * 0.3);
-      state.radius = radius;
-      // Over the globe of the site, or as close as the text below leaves on a narrow screen.
-      const floor = site === SITE.tall && text.current ? text.current.offsetTop - radius * 0.12 : height * 0.965;
-      home = { x: photo.left + site.globe.x * scale, y: Math.min(photo.top + site.globe.y * scale, floor - radius) };
-      Object.assign(slider, home, { vx: 0, vy: 0 });
-      box.style.setProperty("--radio", `${radius}px`);
-      glass?.resize(width, height, Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height))), photo);
-      if (!glass || shown === site.src) return;
-      shown = site.src;
-      Promise.all([loadBitmap(site.src), loadBitmap(LIGHT)])
-        .then(([picture, light]) => !cancelled && shown === site.src && glass?.load(picture, light))
-        // Without its pictures there is no glass to look through, and the flat version needs only one.
-        .catch(() => !cancelled && setFlat(true));
+    const learn = async (picture: Picture, dealt = false) => {
+      const own = order;
+      const task = orderOf(picture, set, 1 + Math.floor(Math.random() * 1e6));
+      const cloud = await solver.solve(task);
+      if (cancelled || own !== order) return;
+      show.learn(picture.act, cloud, task.width, task.height, dealt ? performance.now() : undefined);
     };
 
-    const tick = (now: number) => {
-      frame = requestAnimationFrame(tick);
-      const dt = Math.min(0.033, (now - last) / 1000);
+    const build = async () => {
+      const own = ++order;
+      const { clientWidth: width, clientHeight: height } = box;
+      const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), Math.sqrt(MAX_PIXELS / (width * height)));
+      const aspect = width / height;
+      const floor = foot.current ? (foot.current.offsetTop / height) * 2 - 1 : 0.6;
+      set = { aspect, floor: floor - 0.07, family: getComputedStyle(box).getPropertyValue("--font-anybody").split(",")[0] };
+      wall.cast({ width: Math.round(width * ratio), height: Math.round(height * ratio) });
+      show.fit(set, { y: 1 - ORB.y * 2, radius: orbRadius(aspect) * 2 });
+      const answer = answerBox(section.current?.nextElementSibling, width, height);
+      const pictures: Picture[] = [{ act: "title" }, { act: "ride" }, { act: "raffle", digits }];
+      if (answer) pictures.push({ act: "answer", digits: FIRST_ANSWER, box: answer });
+      // One at a time: painting them all at once would hold up the scroll.
+      for (const picture of pictures) if (own === order) await learn(picture);
+    };
+
+    state.redraw = (next) => {
+      digits = next;
+      void learn({ act: "raffle", digits }, true);
+    };
+
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      const ms = now - last;
       last = now;
-      if (!state.visible || (glass && !glass.ready)) return;
-      const { clientWidth: width, clientHeight: height } = box;
-      const { radius, hand } = state;
-      // It shows by itself that it can be moved, once.
-      if (state.arrived && !greeted && !still) {
-        greeted = true;
-        if (!state.touched) slider.vx = Math.min(width * 0.45, radius * 2.8);
-        state.touched ||= now;
+      if (!wall.advance() || !room.ready || !show.has("title") || !state.visible) return;
+      // It shows by itself that it can be turned, once.
+      if (!arrived && state.screens > PACE.feria.opens && state.screens < CUES.ride.from) arrived = now;
+      if (arrived > 0 && now - arrived > GREETING.after) {
+        arrived = -1;
+        if (!still && !state.held) show.push(GREETING.push);
       }
-      const { vx, vy } = slider;
-      const back = now - state.touched > PATIENCE * 1000;
-      const inset = radius * 0.55;
-      if (still && hand) Object.assign(slider, hand);
-      else slider.step(dt, hand ?? (back ? home : null), !!hand, { left: inset, top: inset, right: width - inset, bottom: height - inset });
-      if (!still) snow.step(dt, (slider.vx - vx) / radius, (slider.vy - vy) / radius);
-
-      const k = still ? Number(state.opening > 0.5) : state.opening;
-      const wide = ease(k);
-      const whole = Math.hypot(width, height) * 0.53;
-      const x = slider.x + (width / 2 - slider.x) * wide;
-      const y = slider.y + (height / 2 - slider.y) * wide;
-      const size = radius * (whole / radius) ** wide;
-      const spot = `${x.toFixed(1)}px,${y.toFixed(1)}px`;
-      if (spot !== gripped && grip.current) {
-        gripped = spot;
-        grip.current.style.transform = `translate(${spot})`;
-      }
-      if (sheet.current) sheet.current.style.clipPath = `circle(${size}px at ${x}px ${y}px)`;
-      glass?.draw({ x, y, radius: size, height: 1 - ease(clamp((k - 0.1) / 0.8)) }, still ? null : snow.flakes);
+      if (!show.advance(state.screens, now, Math.min(0.05, ms / 1000), still)) return;
+      steady.frame(ms);
+      room.draw(wall, show.bodies, show.count, show.lights, show.eye, show.sparks, show.soft, steady.share);
+      setLit(true);
     };
 
-    if (el) {
-      glass = Glass.create(el, PAPER);
-      if (!glass) setFlat(true);
-    }
-    const watcher = new ResizeObserver(place);
-    watcher.observe(box);
-    frame = requestAnimationFrame(tick);
+    const watcher = new ResizeObserver(() => void build());
+    const family = getComputedStyle(box).getPropertyValue("--font-anybody").split(",")[0];
+    document.fonts.load(`900 100px ${family}`, LETTERS.join("")).catch(() => undefined).then(() => {
+      if (cancelled) return;
+      watcher.observe(box);
+      frame = requestAnimationFrame(draw);
+    });
     return () => {
       cancelled = true;
+      state.show = null;
+      state.redraw = null;
+      solver.dispose();
       watcher.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [near, still, flat, restarts]);
+  }, [near, still, restarts]);
 
-  // The recording goes on from the same picture that the glass was showing.
-  useEffect(() => {
-    const film = video.current;
-    if (!film || !open || still) return;
-    film.play().catch(() => undefined);
-    return () => {
-      film.pause();
-      film.currentTime = 0;
-    };
-  }, [open, still]);
+  const raffle = useCallback(() => {
+    const next = draw3();
+    scene.current.redraw?.(next);
+    setNumber(next.join(""));
+  }, []);
 
-  const hold = (event: PointerEvent) => {
-    const box = stage.current?.getBoundingClientRect();
-    if (!box) return;
-    scene.current.hand = { x: event.clientX - box.left, y: event.clientY - box.top };
-    scene.current.touched = performance.now();
+  const inside = (event: PointerEvent) => {
+    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - left, y: event.clientY - top, width, height };
   };
-  const release = () => {
-    scene.current.hand = null;
-    scene.current.touched = performance.now();
+  const launch = ({ x, y, width, height }: ReturnType<typeof inside>) => {
+    scene.current.show?.sky.aim((x * 2 - width) / height, Math.min(0.78, Math.max(-0.35, 1 - (y / height) * 2)));
+    setLaunched(true);
+  };
+  const press = (event: PointerEvent) => {
+    const { show } = scene.current;
+    if (!show) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const { x, y } = inside(event);
+    scene.current.held = { x, y, yaw: show.yaw, moved: false };
+  };
+  const move = (event: PointerEvent) => {
+    const { show, held } = scene.current;
+    if (!show) return;
+    const at = inside(event);
+    if (event.pointerType === "mouse" && !still) show.pointer = { x: (at.x / at.width) * 2 - 1, y: 1 - (at.y / at.height) * 2 };
+    if (!held) return;
+    held.moved ||= Math.hypot(at.x - held.x, at.y - held.y) > TAP;
+    if (!held.moved || said === "sky") return;
+    show.hand = { yaw: held.yaw + ((at.x - held.x) / at.width) * TURN, pitch: Math.max(-TILT, Math.min(TILT, ((at.y - held.y) / at.height) * TILT * 2)) };
+  };
+  const release = (event: PointerEvent) => {
+    const { show, held } = scene.current;
+    scene.current.held = null;
+    if (!show || !held) return;
+    show.hand = null;
+    if (said === "sky") return launch(inside(event));
+    // A click is a push from that side.
+    if (!held.moved && !still) show.push(held.x < event.currentTarget.clientWidth / 2 ? KEY_PUSH : -KEY_PUSH);
+    setTurned(true);
+  };
+  const drop = () => {
+    scene.current.held = null;
+    if (scene.current.show) scene.current.show.hand = null;
   };
   const push = (event: KeyboardEvent) => {
     const way = KEYS[event.key];
-    if (!way) return;
-    event.preventDefault();
-    const { slider, radius } = scene.current;
-    slider.vx += way[0] * radius * KEY_PUSH;
-    slider.vy += way[1] * radius * KEY_PUSH;
-    scene.current.touched = performance.now();
+    const { show } = scene.current;
+    if (!show) return;
+    if (said === "sky" && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      show.sky.aim((Math.random() - 0.5) * 1.2, 0.2 + Math.random() * 0.4);
+    } else if (way) {
+      event.preventDefault();
+      setTurned(true);
+      show.push(way * KEY_PUSH);
+    }
   };
 
+  const hint = said === "sky" ? !launched && feria.hand.sky : (said === "title" || said === "ride") && !turned && !still && feria.hand.cloud;
+  const drawn = number && fill(feria.drawn, { number });
+  const texts: [Said, string][] = [["title", feria.intro], ["ride", feria.ride], ["sky", feria.sky], ["raffle", flat && drawn ? drawn : feria.raffle]];
   return (
-    <section ref={section} className={`mundo ${css.mundo} ${vibes.variable}`} style={paceOf("feria")} data-mundo="feria" aria-labelledby="feria-titulo">
+    <section ref={section} className={`mundo ${anybody.variable}`} style={paceOf("feria")} data-mundo="feria" aria-labelledby="feria-titulo">
       <span id="feria" className="ancla" />
-      <div ref={stage} className={`escena ${css.escena}`} data-abierta={open || undefined}>
-        <div className={css.cartel}>
-          <h2 id="feria-titulo" className={css.titulo}>
+      <div ref={stage} className={`escena ${css.escena}`} data-noche={(night && !flat) || undefined} data-plana={flat || undefined}>
+        <div className={css.sala}>
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={lit || undefined} />
+          <h2 id="feria-titulo" className={flat ? css.plano : "solo-lector"}>
             <span className="solo-lector">{feria.title}</span>
-            <span className={css.feria} aria-hidden="true">Feria</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1c.8 6.200 4.800 10.200 11 11-6.200.8-10.200 4.800-11 11-.8-6.200-4.800-10.200-11-11 6.200-.8 10.200-4.800 11-11Z" /></svg>
-            <span className={css.magica} aria-hidden="true">Mágica</span>
+            {flat && LETTERS.map((row) => <span key={row} aria-hidden="true">{Array.from(row, (letter, i) => <span key={i}>{letter}</span>)}</span>)}
           </h2>
-          <p ref={text} className={css.frase}>{feria.intro}</p>
-
-          {flat ? <picture ref={sheet} className={css.plana}><source media="(max-aspect-ratio: 1/1)" srcSet={SITE.tall.src} /><img src={SITE.wide.src} alt="" /></picture> : <canvas ref={canvas} aria-hidden="true" />}
           <button
-            ref={grip}
             type="button"
-            className={css.domo}
-            aria-label={feria.move}
-            tabIndex={open ? -1 : undefined}
-            onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); hold(event); }}
-            onPointerMove={(event) => scene.current.hand && hold(event)}
+            className={css.nube}
+            aria-label={said === "sky" ? feria.launch : feria.turn}
+            data-mano={hint || ""}
+            hidden={flat}
+            onPointerDown={press}
+            onPointerMove={move}
             onPointerUp={release}
-            onPointerCancel={release}
+            onPointerCancel={drop}
             onKeyDown={push}
           />
-          <video ref={video} muted loop playsInline preload={near ? "auto" : "none"} aria-label={feria.video}>
-            <source media="(max-aspect-ratio: 1/1)" src="/feria/sitio-alto.webm" type="video/webm" />
-            <source media="(max-aspect-ratio: 1/1)" src="/feria/sitio-alto.mp4" type="video/mp4" />
-            <source src="/feria/sitio.webm" type="video/webm" />
-            <source src="/feria/sitio.mp4" type="video/mp4" />
-          </video>
-          <a className={css.visita} href={links.feria} target="_blank" rel="noreferrer">{feria.visit}</a>
+
+          <div ref={foot} className={css.pie}>
+            {texts.map(([act, text]) => <p key={act} data-dicho={said === act || undefined}>{text}</p>)}
+          </div>
+          <div className={css.accion}>
+            <a href={links.feria} target="_blank" rel="noreferrer" data-dicho={(said && said !== "raffle") || undefined}>{feria.visit}</a>
+            <button type="button" onClick={raffle} data-dicho={said === "raffle" || undefined}>{feria.draw}</button>
+          </div>
+          <p className="solo-lector" role="status">{drawn}</p>
         </div>
       </div>
     </section>

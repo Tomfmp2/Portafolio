@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { Anybody } from "next/font/google";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
 import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
@@ -14,10 +13,8 @@ import { links } from "@/lib/content";
 import { buySeat, readCabin, type Answer } from "@/lib/flight/client";
 import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
+import { anybody } from "../fonts";
 import css from "./api.module.css";
-
-// It is as wide as it is asked to be: the digits fill their drum on any screen.
-const anybody = Anybody({ subsets: ["latin"], axes: ["wdth"], variable: "--font-anybody", preload: false });
 
 const MAX_PIXELS = 3_600_000;
 /** The drums turn at least this long, even when the answer is faster than the eye. */
@@ -33,8 +30,11 @@ const ease = (x: number) => {
 };
 
 type Question = "cabin" | "buy" | "race" | "missing";
-/** What the scroll asks by itself, and after how many screens. */
-const VISIT: { at: number; question: Question }[] = [{ at: 0.7, question: "cabin" }, { at: 1.85, question: "buy" }, { at: 2.95, question: "race" }];
+/**
+ * What the scroll asks by itself, and after how many screens. The first answer has to be there
+ * before the drums are seen: it is the number that the last world leaves on the wall.
+ */
+const VISIT: { at: number; question: Question }[] = [{ at: 0.02, question: "cabin" }, { at: 1.85, question: "buy" }, { at: 2.95, question: "race" }];
 
 /** How much they give in before the next question, in faces: something is about to go off. */
 const STRAIN = 0.075;
@@ -267,6 +267,7 @@ export default function Api() {
           <button
             ref={number}
             type="button"
+            data-cifras=""
             className={css.numero}
             aria-label={fill(api.buy, { seat: next })}
             data-mano={next && !bought && !plated ? fill(api.buy, { seat: next }) : undefined}

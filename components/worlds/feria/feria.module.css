@@ -1,205 +1,224 @@
-.mundo {
-}
-
 .escena {
-  container-type: size;
+  --cian: #2fd6d8;
+  --magenta: #e55fdf;
+  --amarillo: #e4dc3f;
+  color: #141414;
+  font-family: var(--font-anybody), system-ui, sans-serif;
 }
 
-.cartel {
+.escena[data-noche] {
+  color: #f5f5f5;
+}
+
+/* The wall before there is a wall. */
+.sala {
   position: absolute;
   inset: 0;
   overflow: clip;
-  background: #ffb9cb;
-  color: #b00d20;
+  background: #d6d4cf;
 }
 
-/*
- * The same lettering, in the same place and at the same size as in the site,
- * which fills the stage like a photograph: measures are pixels of the site and
- * --p is what each of them takes here.
- */
-.titulo {
-  --p: max(100cqw / 1270, 100cqh / 794);
-  position: absolute;
-  top: calc(50cqh - 397 * var(--p));
-  left: calc(50cqw - 635 * var(--p));
-  margin: 0;
-  font-family: var(--font-vibes), cursive;
-  font-size: calc(209.55 * var(--p));
-  font-weight: 400;
-  font-kerning: none;
-  line-height: 0.8;
-  letter-spacing: 0;
-  white-space: nowrap;
+.escena[data-noche] .sala {
+  background: #2b2226;
 }
 
-.feria,
-.magica,
-.titulo svg {
-  position: absolute;
-  top: calc(198.86 * var(--p));
-}
-
-.feria {
-  left: calc(64.03 * var(--p));
-}
-
-.magica {
-  left: calc(600.92 * var(--p));
-}
-
-.titulo svg {
-  top: calc(220 * var(--p));
-  left: calc(529.69 * var(--p));
-  width: calc(46.09 * var(--p));
-  fill: currentColor;
-}
-
-.frase {
-  position: absolute;
-  bottom: 5.5svh;
-  left: var(--margen);
-  max-width: 15.5em;
-  margin: 0;
-  font-size: clamp(1.1rem, 1.5vw, 1.5rem);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  text-wrap: pretty;
-}
-
-.cartel canvas,
-.cartel video,
-.plana,
-.plana img {
+.sala canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.cartel canvas {
-  pointer-events: none;
-}
-
-.cartel video,
-.plana img {
-  object-fit: cover;
-}
-
-.cartel video {
   opacity: 0;
-  transition: opacity 0.5s;
-  pointer-events: none;
+  transition: opacity 0.4s;
 }
 
-.escena[data-abierta] video {
+.sala canvas[data-lista] {
   opacity: 1;
 }
 
-.domo {
+.nube {
   position: absolute;
-  top: calc(-1 * var(--radio, 0px));
-  left: calc(-1 * var(--radio, 0px));
-  width: calc(2 * var(--radio, 0px));
-  height: calc(2 * var(--radio, 0px));
+  inset: 0;
+  width: 100%;
   padding: 0;
   border: 0;
-  border-radius: 50%;
   background: none;
   cursor: grab;
-  will-change: transform;
   touch-action: pan-y;
+  user-select: none;
 }
 
-.domo:active {
+.nube:active {
   cursor: grabbing;
 }
 
-.escena[data-abierta] .domo {
-  visibility: hidden;
+.nube:focus-visible {
+  outline-offset: -0.8rem;
 }
 
-.visita {
+.pie {
+  position: absolute;
+  bottom: 5.5svh;
+  left: var(--margen);
+  display: grid;
+  align-items: end;
+  width: min(52vw, 33em);
+  font-size: clamp(1.1rem, 1.62vw, 1.9rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  pointer-events: none;
+}
+
+.pie p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.accion {
   position: absolute;
   right: var(--margen);
-  bottom: 5svh;
-  display: inline-flex;
-  align-items: center;
-  min-height: 3.4rem;
-  padding: 0 1.7rem;
-  border-radius: 99px;
-  background: #b00d20;
-  color: #ffe9d6;
-  font-size: 1.1rem;
-  font-weight: 650;
-  text-decoration: none;
-  transition: background 0.4s, color 0.4s, transform 0.3s var(--suave);
+  bottom: 5.5svh;
+  display: grid;
+  justify-items: end;
+  align-items: end;
+  pointer-events: none;
 }
 
-.visita:hover {
-  transform: scale(1.05);
+.pie p,
+.accion > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.35s, visibility 0.35s, color 0.4s;
 }
 
-.escena[data-abierta] .visita {
-  background: #ffe9d6;
-  color: #7d0715;
+.pie p[data-dicho],
+.accion > [data-dicho] {
+  visibility: visible;
+  opacity: 1;
 }
 
-@container (max-aspect-ratio: 1/1) {
-  .titulo {
-    --p: max(100cqw / 390, 100cqh / 844);
-    top: 0;
-    left: calc(50cqw - 195 * var(--p));
-    font-size: calc(105.3 * var(--p));
-  }
+.accion > [data-dicho] {
+  pointer-events: auto;
+}
 
-  .titulo svg {
-    display: none;
-  }
+.accion a {
+  color: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.3em;
+  transition: opacity 0.35s, visibility 0.35s, text-underline-offset 0.25s var(--suave);
+}
 
-  .feria {
-    top: calc(101.27 * var(--p));
-    left: calc(84.3 * var(--p));
-  }
+.accion a:hover {
+  text-underline-offset: 0.5em;
+}
 
-  .magica {
-    top: calc(185.5 * var(--p));
-    left: calc(42.97 * var(--p));
-  }
+/* Ink where the three lamps are blocked. When it comes off the wall, each one shows its own shadow. */
+.accion button {
+  min-height: 3.5rem;
+  padding: 0 1.5rem;
+  border: 0;
+  background: #141414;
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 750;
+  transition: opacity 0.35s, visibility 0.35s, transform 0.3s var(--suave), box-shadow 0.3s var(--suave);
+}
 
-  .cartel video {
-    object-position: top;
-  }
+.accion button:hover,
+.accion button:focus-visible {
+  transform: translateY(-0.4rem);
+  box-shadow: 0 0.45rem 0 var(--magenta), -0.5rem 0.75rem 0 var(--amarillo), 0.5rem 0.75rem 0 var(--cian);
+}
 
-  .frase {
+.accion button:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Without WebGL the name is printed on the wall, in the same inks. */
+.escena[data-plana] .sala {
+  background: #e3e2df;
+}
+
+.plano {
+  position: absolute;
+  inset: 13svh var(--margen) 24svh;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  margin: 0;
+  font-size: min(30svh, 18.5vw);
+  font-weight: 900;
+  line-height: 1;
+  isolation: isolate;
+}
+
+.plano > span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.plano > span > span {
+  margin-inline: -0.03em;
+  mix-blend-mode: multiply;
+}
+
+.plano > span > span:nth-child(3n + 1) { color: var(--cian); }
+.plano > span > span:nth-child(3n + 2) { color: var(--magenta); }
+.plano > span > span:nth-child(3n) { color: var(--amarillo); }
+
+@media (max-width: 820px) {
+  .pie {
     right: var(--margen);
-    bottom: calc(3.4svh + 4.4rem);
-    max-width: 24em;
+    bottom: calc(3.4svh + 4.6rem);
+    width: auto;
+    font-size: 1.12rem;
   }
 
-  .visita {
+  .accion {
     right: auto;
     bottom: 3.4svh;
     left: var(--margen);
+    justify-items: start;
+  }
+}
+
+/* A phone lying down. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .pie {
+    right: auto;
+    bottom: 4svh;
+    width: 58vw;
+    font-size: 0.95rem;
+  }
+
+  .accion {
+    right: var(--margen);
+    bottom: 4svh;
+    left: auto;
+  }
+
+  .accion button {
+    min-height: 2.8rem;
   }
 }
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     /*
-     * The poster opens from the light of the orb, that waits for it in the middle of
-     * the wall. Once open it has no clip at all: clipping the canvas costs frames.
+     * It is the same wall as in the last world, with the same light on it: once the letters have
+     * sunk into the concrete, one takes the place of the other and nobody sees it happen.
      */
-    .cartel {
-      animation: ilumina ease-in backwards;
+    .sala {
+      animation: releva linear backwards;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain var(--entrada);
+      animation-range: contain calc(var(--entrada) * 0.32) contain calc(var(--entrada) * 0.42);
     }
   }
 }
 
-@keyframes ilumina {
-  from { clip-path: circle(0 at 50% 62%); }
-  to { clip-path: circle(105% at 50% 62%); }
+@keyframes releva {
+  from { opacity: 0; }
 }
