@@ -141,6 +141,8 @@ void main() {
   float facing = dot(n, v);
   // The back of a sheet, or an edge that is just turning away.
   if (facing < -0.15) n = -n;
+  // The wing mirrors are turned to their driver: straight back, they would give us our own lamps.
+  if (v_kind == CHROME && abs(v_car.x) > 0.6 && v_car.z > 1.0 && n.z < -0.8) n = normalize(n - vec3(sign(v_car.x) * 0.42, 0.0, 0.0));
   facing = dot(n, v);
   if (facing < 0.02) n = normalize(n + v * (0.02 - facing));
   float open = v_baked.x, pixel = ahead.x / (FOCAL * lens.w);
