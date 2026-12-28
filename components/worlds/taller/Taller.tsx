@@ -137,6 +137,7 @@ export default function Taller() {
       if (!metal) return setFlat(true);
       watcher.observe(box);
       stop = everyFrame(draw, () => setFlat(true));
+      metal.onCut = (mark) => { scene.current.stale ||= press.marks.includes(mark); };
     });
     return () => {
       cancelled = true;

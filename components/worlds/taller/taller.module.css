@@ -141,7 +141,7 @@
   max-width: 31em;
   margin: 1.6svh 0 0;
   padding: 0 var(--margen);
-  font-size: clamp(1.2rem, 2.25vw, 2.9rem);
+  font-size: clamp(1.2rem, max(2.25vw, 2.8svh), 2.9rem);
   font-weight: 600;
   line-height: 1.2;
   text-align: center;

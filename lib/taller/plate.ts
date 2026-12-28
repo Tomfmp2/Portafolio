@@ -40,8 +40,8 @@ const DIE = { letter: { shoulder: 0.016, depth: 0.022, blow: 1 }, line: { should
 const DIES = PLACES + 1;
 /** Points of the sheet that are measured for each pixel: itself, two beside it to know its slope and one towards the lamp. */
 const SAMPLES = 4;
-/** Distance from the edge of the sheet to the raised frame. */
-const FRAME = 13;
+/** Distance from the edge of the sheet to the raised frame, in pixels and at most as a share of its width: on a phone the header goes inside. */
+const FRAME = { most: 13, share: 0.021 };
 
 const PLATE = `#version 300 es
 precision highp float;
@@ -101,7 +101,7 @@ vec2 sheet(vec2 p) {
     ink = max(ink, smoothstep(-0.65, 0.65, d - u_die[i].z * 0.55) * u_die[i].y);
   }
   // The frame, near the edge.
-  vec2 corner = abs(p - u_size * 0.5) - u_size * 0.5 + ${FRAME}.0 + 26.0;
+  vec2 corner = abs(p - u_size * 0.5) - u_size * 0.5 + min(${FRAME.most}.0, u_size.x * ${FRAME.share}) + 26.0;
   float edge = 2.6 - abs(length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - 26.0);
   height += raised(edge, 2.4) * 3.6;
   ink = max(ink, smoothstep(-0.4, 0.8, edge));
@@ -199,6 +199,8 @@ export class Plate {
   /** Marks whose die is ready. */
   private readonly cut = new Set<string>();
   private disposed = false;
+  /** Called each time that there is another die. */
+  onCut: (mark: string) => void = () => {};
   private layout: Layout | null = null;
 
   /** `lines` are all the ones that can go under the letters, and `first`, the marks that will be stamped before any other. */
@@ -251,6 +253,7 @@ export class Plate {
       gl.bindTexture(gl.TEXTURE_2D, this.dies);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, width, height, gl.RED, gl.FLOAT, field);
       this.cut.add(mark);
+      this.onCut(mark);
     }
   }
 
@@ -305,7 +308,8 @@ export class Plate {
 
     const boxes = [...layout.places, layout.line];
     const stamped = dies.map(({ mark, height, ink }, place) => {
-      const cell = mark && this.cells.get(mark);
+      // After losing the graphics card, the press has already hit marks whose die is being cut again.
+      const cell = mark && this.cut.has(mark) && this.cells.get(mark);
       if (!cell) return { place: [0, 0, 1, 1], cell: [0, 0, 0, 0], die: [0, 0, 1] };
       const box = boxes[place];
       const letter = place < PLACES;
