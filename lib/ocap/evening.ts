@@ -1,5 +1,10 @@
 import type { Light } from "./wall";
 
+/** Where the orb waits for the next world, in heights of the stage from the top, and how far from the wall it is, in radii. */
+export const ORB = { y: 0.62, away: 1.25 };
+/** Radius of the orb on a stage of this aspect. */
+export const orbRadius = (aspect: number) => Math.min(0.092, aspect * 0.13);
+
 type Triple = readonly [number, number, number];
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));

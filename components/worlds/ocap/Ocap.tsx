@@ -9,7 +9,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
 import { links } from "@/lib/content";
-import { evening, sunAt } from "@/lib/ocap/evening";
+import { ORB, evening, orbRadius, sunAt } from "@/lib/ocap/evening";
 import { Wall } from "@/lib/ocap/wall";
 import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
@@ -32,10 +32,11 @@ const LEAST_DETAIL = 0.4;
 const PEELING = PACE.ocap.opens;
 /** Hour of the day after so many screens. The afternoon goes by slowly, and then it gets dark. */
 const DAY: [screens: number, hour: number][] = [[PEELING, 0], [2.1, 0.24], [3, 1]];
-/** When the next world is about to open from the orb, it goes to wait in the middle. */
-const FAREWELL = { at: PACE.ocap.stays - 0.2, y: 0.62 };
-/** Screens after which the next world is opening: once the orb is waiting for it, the wall is not drawn again. */
-const COVERED = PACE.ocap.stays + 0.02;
+/** The next world is on the same wall: the orb goes to wait for it in the middle, and the letters sink into the concrete. */
+const FAREWELL = { at: PACE.ocap.stays - 0.2, y: ORB.y };
+const SINKING = { from: PACE.ocap.stays - 0.05, to: PACE.ocap.stays + 0.42 };
+/** Screens after which the next world has taken the wall, and there is no need to draw this one. */
+const COVERED = PACE.ocap.stays + 0.62;
 const THINKING_MS = 1300;
 const LETTER_MS = 22;
 /** The word takes this share of the width, in one row and in two. */
@@ -90,7 +91,7 @@ export default function Ocap() {
   useDarkWorld("ocap", night);
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ hour: 0, peel: 1, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, travelled: { day: 0, night: 0 }, thinking: false, person: false });
+  const scene = useRef({ hour: 0, peel: 1, rise: 1, leaving: false, covered: false, visible: false, pointer: null as { x: number; y: number } | null, touched: 0, travelled: { day: 0, night: 0 }, thinking: false, person: false });
 
   useEffect(() => {
     scene.current.person = !!turn?.person;
@@ -101,6 +102,8 @@ export default function Ocap() {
     const hour = timeline ? hourAt(screens) : 1;
     scene.current.hour = hour;
     scene.current.peel = timeline ? Math.min(1, Math.max(0, screens / PEELING)) : 1;
+    const sunk = timeline ? Math.min(1, Math.max(0, (screens - SINKING.from) / (SINKING.to - SINKING.from))) : 0;
+    scene.current.rise = 1 - sunk * sunk * (3 - 2 * sunk);
     scene.current.leaving = timeline && screens > FAREWELL.at;
     scene.current.covered = timeline && screens > COVERED;
     scene.current.visible = visible;
@@ -135,7 +138,7 @@ export default function Ocap() {
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      const { hour, peel, leaving, covered, visible, pointer, touched, thinking, person } = scene.current;
+      const { hour, peel, rise, leaving, covered, visible, pointer, touched, thinking, person } = scene.current;
       if (!wall) return;
       if (!ready) {
         ready = wall.advance();
@@ -148,7 +151,7 @@ export default function Ocap() {
       // It wanders along the word by itself, and follows the visitor for a while after they move.
       const following = !leaving && pointer && now - touched < 2600;
       const goal = leaving ? { x: aspect / 2, y: FAREWELL.y } : following ? pointer : { x: aspect * (0.5 + 0.36 * Math.cos(seconds * 0.27)), y: 0.38 + 0.15 * Math.sin(seconds * 0.41) };
-      if (covered && Math.hypot(goal.x - orb.x, goal.y - orb.y) < 0.02) return;
+      if (covered) return;
       const pull = still ? 1 : following || leaving ? 0.09 : 0.022;
       orb.x += (goal.x - orb.x) * pull;
       orb.y += (Math.min(goal.y, ORB_FLOOR) - orb.y) * pull;
@@ -178,9 +181,10 @@ export default function Ocap() {
         sun: lamp ? [-0.52, -0.62, 0.59] : light.sun,
         sunColour: lamp ? [0.34 * lamp, 0.37 * lamp, 0.42 * lamp] : light.sunColour,
         sky: lamp ? [0.045, 0.052, 0.066] : light.sky,
-        orb: { ...orb, radius: Math.min(0.092, aspect * 0.13), power },
+        orb: { ...orb, radius: orbRadius(aspect), power },
         seconds,
         detail,
+        rise,
       }, filmed);
       if (filmed) wall.peel(peel);
       setCast(true);

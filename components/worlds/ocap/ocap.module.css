@@ -196,9 +196,11 @@
 
     .pie,
     .codigo {
-      animation: asoma linear both;
+      animation: asoma linear backwards, calla linear forwards;
       animation-timeline: --mundo;
-      animation-range: contain calc(var(--entrada) * 0.7) contain calc(var(--entrada) * 0.96);
+      animation-range:
+        contain calc(var(--entrada) * 0.7) contain calc(var(--entrada) * 0.96),
+        contain calc(var(--largo) - 18svh) contain calc(var(--largo) + 8svh);
     }
   }
 }
@@ -206,6 +208,11 @@
 @keyframes asoma {
   from { opacity: 0; visibility: hidden; }
   1% { visibility: visible; }
+}
+
+/* What comes next is on this same wall. */
+@keyframes calla {
+  to { opacity: 0; visibility: hidden; }
 }
 
 @keyframes sube {

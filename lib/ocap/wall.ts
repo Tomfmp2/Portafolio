@@ -1,5 +1,6 @@
 import { Concrete, DEPTH, NOISE, STANDING } from "@/lib/concrete";
 import { Shader, WHOLE_CANVAS, attach, bind, plate } from "@/lib/gl";
+import { ORB } from "./evening";
 
 /**
  * A wall of cast concrete with a word standing out of it, lit in real time:
@@ -18,6 +19,8 @@ export interface Light {
   seconds: number;
   /** From 0 to 1: how finely the shadows are searched for. */
   detail: number;
+  /** From 1, standing out of the wall, to 0: how much of the letters is still out. */
+  rise: number;
 }
 
 /** Steps towards each light at full detail: among the letters, and in the grain of the concrete. */
@@ -38,6 +41,7 @@ uniform vec3 u_sky;
 uniform vec4 u_orb;
 uniform float u_seconds;
 uniform ivec2 u_steps;
+uniform float u_rise;
 out vec4 o_colour;
 
 const float DEPTH = ${DEPTH.toFixed(4)};
@@ -66,9 +70,10 @@ float lit(vec2 p, vec4 wall, vec2 run, float size) {
   float open = fine, slant = max(length(run), 1e-4), t = 0.0015;
   vec2 way = run / slant;
   // Where the ray is, how far beside the letters and how far above them.
-  vec3 last = vec3(0.0, -wall.a, own - DEPTH);
+  float height = DEPTH * u_rise;
+  vec3 last = vec3(0.0, -wall.a, own - height);
   for (int i = 0; i < u_steps.x && open > 0.0; i++) {
-    vec3 now = vec3(t, -relief(p + way * t).a, own + t / slant - DEPTH);
+    vec3 now = vec3(t, -relief(p + way * t).a, own + t / slant - height);
     open = min(open, 0.5 + 0.5 * max(now.y, now.z) / (size * t + 0.0006));
     // It is closest to a letter when it stops being beside it and goes over it, and that is hardly ever on a step.
     float was = last.y - last.z, is = now.y - now.z;
@@ -87,8 +92,11 @@ void main() {
   vec2 uv = gl_FragCoord.xy / u_size;
   vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
   vec4 wall = texelFetch(u_relief, ivec2(gl_FragCoord.xy), 0);
-  vec3 n = normalize(vec3(texelFetch(u_slope, ivec2(gl_FragCoord.xy), 0).xy, 1.0));
-  float h = wall.r;
+  // The sides of the letters go down with them.
+  float top = standing(wall.a), side = min(12.0 * top * (1.0 - top), 1.0);
+  vec3 n = normalize(vec3(texelFetch(u_slope, ivec2(gl_FragCoord.xy), 0).xy * mix(1.0, u_rise, side), 1.0));
+  float h = wall.r - top * DEPTH * (1.0 - u_rise);
+  wall.b = mix(1.0, wall.b, u_rise);
   vec3 albedo = pow(vec3(wall.g) * vec3(1.0, 0.988, 0.966), vec3(2.2));
 
   vec3 light = u_sky * wall.b * (0.75 + 0.25 * n.z);
@@ -100,7 +108,7 @@ void main() {
   vec2 away = p - u_orb.xy;
   float d = length(away) / u_orb.z;
   if (u_orb.w > 0.003) {
-    float z = u_orb.z * 1.25;
+    float z = u_orb.z * ${ORB.away};
     vec3 to = vec3(-away, z - h);
     float reach = length(to);
     vec3 dir = to / reach;
@@ -239,7 +247,7 @@ export class Wall {
   }
 
   /** Lights the wall. While it is under the film, what is seen is up to `peel`. */
-  light({ sun, sunColour, sky, orb, seconds, detail }: Light, covered: boolean) {
+  light({ sun, sunColour, sky, orb, seconds, detail, rise }: Light, covered: boolean) {
     const { gl, lightShader: shader, concrete: { size, relief, slope } } = this;
     const { width, height } = size;
     if (gl.canvas.width !== width || gl.canvas.height !== height) Object.assign(gl.canvas, { width, height });
@@ -255,6 +263,7 @@ export class Wall {
     gl.uniform3fv(shader.at("u_sky"), sky);
     gl.uniform4f(shader.at("u_orb"), orb.x, orb.y, orb.radius, orb.power);
     gl.uniform1f(shader.at("u_seconds"), seconds);
+    gl.uniform1f(shader.at("u_rise"), rise);
     gl.uniform2i(shader.at("u_steps"), Math.ceil(STEPS.letters * detail), Math.ceil(STEPS.grain * detail));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
