@@ -15,12 +15,18 @@ export interface Lights {
   places: Float32Array;
   /** Red, green and blue of each one: what the wall gets right in front of it. */
   colours: Float32Array;
-  /** Size of each lamp as it is seen: 0 when it is not. */
+  /** How each lamp is seen: across, up, size, and how lit it is. It has no size when it is not in sight. */
   bulbs: Float32Array;
+  /** The colour of each one, whether it is lit or not. */
+  tints: Float32Array;
   /** What is left when they are all blocked. */
   dim: readonly [number, number, number];
   /** From 0 to 1: whether they are spotlights that point to the wall, or bare lamps. */
   spot: number;
+  /** From 0 to 1: how much of a shadow is seen on the wall. */
+  shade: number;
+  /** 1 while the lamps are still the soft orb of the last world. */
+  soft: number;
 }
 
 const COMMON = `
@@ -91,13 +97,14 @@ uniform sampler2D u_shadows;
 uniform sampler2D u_relief;
 uniform sampler2D u_slope;
 uniform float u_spot;
+uniform float u_shade;
 out vec4 o_colour;
 void main() {
   vec2 uv = gl_FragCoord.xy / u_size;
   vec3 p = vec3((uv * 2.0 - 1.0) * vec2(u_aspect, 1.0), 0.0);
   vec4 wall = texture(u_relief, uv);
   vec3 n = normalize(vec3(texture(u_slope, uv).xy * vec2(1.0, -1.0), 1.0));
-  vec3 through = texture(u_shadows, uv).rgb;
+  vec3 through = mix(vec3(1.0), texture(u_shadows, uv).rgb, u_shade);
   vec3 light = u_dim * wall.b;
   for (int i = 0; i < LAMPS; i++) {
     vec3 to = u_lamps[i] - p;
@@ -198,35 +205,40 @@ void main() {
 /** The lamps, when they are in sight. */
 const BULB_AT = `#version 300 es
 uniform float u_aspect;
-uniform vec3 u_eye;
-uniform vec3 u_place;
-uniform float u_bulb;
+/** Across, up, size, and how lit it is. */
+uniform vec4 u_bulb;
 out vec2 v_at;
 void main() {
-  float grow = u_eye.z / max(u_eye.z - u_place.z, 0.05);
-  v_at = (vec2(gl_VertexID % 2, gl_VertexID / 2) * 2.0 - 1.0) * 9.0;
-  vec2 at = u_eye.xy + (u_place.xy - u_eye.xy) * grow + v_at * u_bulb * grow;
-  gl_Position = u_bulb > 0.0 ? vec4(at.x / u_aspect, at.y, 0.0, 1.0) : vec4(9.0);
+  v_at = (vec2(gl_VertexID % 2, gl_VertexID / 2) * 2.0 - 1.0) * 6.0;
+  vec2 at = u_bulb.xy + v_at * u_bulb.z;
+  gl_Position = u_bulb.z > 0.0 ? vec4(at.x / u_aspect, at.y, 0.0, 1.0) : vec4(9.0);
 }`;
 
 const BULB = `#version 300 es
 precision highp float;
 ${TONE}
 in vec2 v_at;
-uniform vec3 u_colour;
+uniform float u_aspect;
+uniform vec4 u_bulb;
+uniform vec3 u_tint;
 /** 0 when it is a lamp and 1 when it is as soft as the orb it comes from. */
 uniform float u_soft;
+/** Size of a pixel. */
+uniform float u_pixel;
 out vec4 o_colour;
 void main() {
-  float d = length(v_at);
-  float edge = smoothstep(9.0, 3.0, d);
-  float body = 1.0 - smoothstep(mix(0.72, 0.45, u_soft), mix(1.0, 1.25, u_soft), d);
-  vec3 hot = mix(u_colour, vec3(dot(u_colour, vec3(0.4))), 0.45 * (1.0 - u_soft) * smoothstep(0.9, 0.0, d));
+  float d = length(v_at), edge = u_pixel / u_bulb.z;
+  float body = 1.0 - smoothstep(mix(1.0 - edge, 0.45, u_soft), mix(1.0 + edge, 1.25, u_soft), d);
+  float round = sqrt(max(1.0 - d * d, 0.0));
+  vec3 tint = pow(u_tint, vec3(1.0 / 2.2));
+  // Lit, the middle is so bright that it has no colour. Off, it is dark glass with the window of the room on it.
+  vec3 lit = mix(tint, vec3(1.0), 0.88 * smoothstep(0.30, 1.0, round));
+  float shine = max(dot(normalize(vec3(v_at, round + 0.001)), normalize(vec3(-0.45, 0.6, 0.66))), 0.0);
+  vec3 off = tint * (0.10 + 0.30 * pow(1.0 - round, 2.0)) + 0.55 * pow(shine, 38.0);
+  vec3 glass = mix(mix(off, lit, u_bulb.w), tint, u_soft);
   float cover = body * mix(1.0, 0.62, u_soft);
-  // The orb is a colour that hides what is behind, and a lamp is only light.
-  vec3 paint = pow(u_colour / max(max(u_colour.r, u_colour.g), max(u_colour.b, 0.001)), vec3(1.0 / 2.2)) * cover;
-  vec3 light = pow(max(hot * body * 1.6 + u_colour * (0.16 * exp(-d * 0.9) + 0.05 * exp(-d * 0.35)) * edge, 0.0), vec3(1.0 / 2.2));
-  o_colour = vec4(mix(light, paint, u_soft) + dither(), cover);
+  float halo = 0.62 * u_bulb.w * (1.0 - u_soft) * exp(-max(d - 1.0, 0.0) * 1.15) * smoothstep(6.0, 1.0, d) * (1.0 - cover);
+  o_colour = vec4(glass * cover + tint * halo + dither() * cover, cover + halo);
 }`;
 
 /** The wall, the shadows, the lamps and the balls. What is where, and when, is not its business. */
@@ -286,7 +298,7 @@ export class Room {
   }
 
   /** Draws the balls, that come in order from the closest to the wall to the farthest, with a `share` of the pixels of the wall. */
-  draw({ relief, slope, size }: Concrete, bodies: Float32Array, count: number, lights: Lights, eye: readonly [number, number, number], sparks: Float32Array, soft: number, share = 1) {
+  draw({ relief, slope, size }: Concrete, bodies: Float32Array, count: number, lights: Lights, eye: readonly [number, number, number], sparks: Float32Array, share = 1) {
     this.fit(Math.round(size.width * share), Math.round(size.height * share));
     const { gl, size: { width, height } } = this;
     const aspect = width / height;
@@ -315,6 +327,7 @@ export class Room {
     bind(gl, this.wallShader, "u_relief", relief, 2);
     bind(gl, this.wallShader, "u_slope", slope, 3);
     gl.uniform1f(this.wallShader.at("u_spot"), lights.spot);
+    gl.uniform1f(this.wallShader.at("u_shade"), lights.shade);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.BLEND);
@@ -329,13 +342,11 @@ export class Room {
     gl.bindVertexArray(this.nothing);
     this.bulbShader.use();
     gl.uniform1f(this.bulbShader.at("u_aspect"), aspect);
-    gl.uniform3fv(this.bulbShader.at("u_eye"), eye);
-    gl.uniform1f(this.bulbShader.at("u_soft"), soft);
+    gl.uniform1f(this.bulbShader.at("u_soft"), lights.soft);
+    gl.uniform1f(this.bulbShader.at("u_pixel"), 2 / height);
     for (let lamp = 0; lamp < LAMPS; lamp++) {
-      if (!lights.bulbs[lamp]) continue;
-      gl.uniform3fv(this.bulbShader.at("u_place"), lights.places.subarray(lamp * 3, lamp * 3 + 3));
-      gl.uniform3fv(this.bulbShader.at("u_colour"), lights.colours.subarray(lamp * 3, lamp * 3 + 3));
-      gl.uniform1f(this.bulbShader.at("u_bulb"), lights.bulbs[lamp]);
+      gl.uniform4fv(this.bulbShader.at("u_bulb"), lights.bulbs.subarray(lamp * 4, lamp * 4 + 4));
+      gl.uniform3fv(this.bulbShader.at("u_tint"), lights.tints.subarray(lamp * 3, lamp * 3 + 3));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.BLEND);

@@ -1,5 +1,6 @@
 import { BALLS } from "./pictures";
-import { LAMPS } from "./room";
+import { LAMPS, type Lights } from "./room";
+import { clamp } from "./steps";
 
 /** The three lamps go up as rockets, and the balls are what each of them throws. */
 
@@ -19,7 +20,6 @@ const FLOOR = -1.35;
 const COLOURS = [[3, 0.5, 0.07], [2.7, 0.14, 1.05], [0.16, 1.5, 2.6], [2.8, 1.5, 0.22], [0.3, 2.3, 0.5], [1.1, 0.35, 3]];
 
 const SPOT = 4;
-const clamp = (x: number) => Math.min(1, Math.max(0, x));
 
 interface Rocket {
   /** When it was launched. */
@@ -122,14 +122,18 @@ export class Fireworks {
   }
 
   /** The rocket lights the wall as it goes up, and much more when it bursts. */
-  light(lamp: number, places: Float32Array, colours: Float32Array, bulbs: Float32Array, share: number) {
+  light(lamp: number, { places, colours, bulbs, tints }: Lights, eye: readonly [number, number, number], share: number) {
     const rocket = this.rockets[lamp];
     const seconds = (this.now - rocket.at) / 1000, burst = seconds - RISE;
     const flies = seconds > 0 && burst < FALL;
     const { x, y } = burst > 0 ? rocket : this.climb(rocket, Math.max(seconds, 0));
-    const power = !flies ? 0 : burst < 0 ? 0.42 + 0.14 * Math.sin(this.now / 23) : 7.5 * Math.exp(-3.4 * burst) + 1.15 * Math.exp(-0.9 * burst) * clamp((FALL - burst) / 1.2);
-    places.set([x, y, burst < 0 ? AWAY.up + (AWAY.burst - AWAY.up) * clamp(seconds / RISE) : AWAY.burst], lamp * 3);
+    const power = !flies ? 0 : burst < 0 ? 0.42 + 0.14 * Math.sin(this.now / 23) : 2 * Math.exp(-3.4 * burst) + 0.62 * Math.exp(-0.9 * burst) * clamp((FALL - burst) / 1.2);
+    const away = burst < 0 ? AWAY.up + (AWAY.burst - AWAY.up) * clamp(seconds / RISE) : AWAY.burst;
+    places.set([x, y, away], lamp * 3);
     colours.set(rocket.colour.map((part) => part * power * share), lamp * 3);
-    bulbs[lamp] = !flies ? 0 : burst < 0 ? 0.011 : 0.05 * Math.exp(-7 * burst);
+    const most = Math.max(...rocket.colour);
+    tints.set(rocket.colour.map((part) => part / most), lamp * 3);
+    const grow = eye[2] / (eye[2] - away), size = !flies ? 0 : burst < 0 ? 0.011 : 0.05 * Math.exp(-7 * burst);
+    bulbs.set([eye[0] + (x - eye[0]) * grow, eye[1] + (y - eye[1]) * grow, size * grow, 1], lamp * 4);
   }
 }

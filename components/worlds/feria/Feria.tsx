@@ -13,6 +13,7 @@ import { orderOf, type Box, type Picture, type Stage } from "@/lib/feria/picture
 import { Room } from "@/lib/feria/room";
 import { CUES, Show } from "@/lib/feria/show";
 import { Solver } from "@/lib/feria/solver";
+import { everyFrame } from "@/lib/frames";
 import { ORB, orbRadius } from "@/lib/ocap/evening";
 import { PACE, paceOf } from "@/lib/pace";
 import { Steady } from "@/lib/steady";
@@ -28,7 +29,7 @@ const TURN = 3.4;
 const TILT = 0.5;
 /** Radians per second that an arrow key gives to the cloud, and those of the push that shows that it can be turned. */
 const KEY_PUSH = 5;
-const GREETING = { push: 2.4, after: 900 };
+const GREETING = { push: 2.4, after: 1500 };
 const KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 /** Pixels that a finger may move and still be a tap. */
 const TAP = 9;
@@ -44,10 +45,29 @@ const SAID = [
   { act: "raffle", from: CUES.raffle.to - 0.12, to: CUES.answer.from + 0.06 },
 ] as const;
 type Said = (typeof SAID)[number]["act"];
-/** Screens in which the room is dark: until the lamps part, and while there are fireworks. */
-const isNight = (screens: number) => screens < 0.84 || (screens > CUES.sky.from + 0.16 && screens < CUES.raffle.from + 0.34);
+/** What there is to do in these scenes is done on the canvas. */
+const PLAYED: Said[] = ["title", "sky"];
+/** Under this, a wall is so dark that what is written on it has to be white. */
+const DARK_WALL = 0.25;
+/** Over this, all the lamps are lit. */
+const LIT_WALL = 0.98;
+/** Part of its button that a lamp takes up. */
+const BULB = 0.39;
+const ALL_LIT = [false, false, false];
+/** Part of the height of the stage at which the cloud is. */
+const CLOUD_AT = 0.26;
 
 const draw3 = () => Array.from({ length: 3 }, () => Math.floor(Math.random() * 10));
+
+/** Where the lamps hang, in half heights of the stage from its middle, and how big they are. */
+function lampsIn(box: HTMLElement, buttons: HTMLElement) {
+  const stage = box.getBoundingClientRect(), half = stage.height / 2;
+  const places = Array.from(buttons.children, (button) => button.getBoundingClientRect());
+  return {
+    spots: places.map(({ left, top, width, height }) => ({ x: (left + width / 2 - stage.left - stage.width / 2) / half, y: 1 - (top + height / 2 - stage.top) / half })),
+    size: (places[0].width * BULB) / half,
+  };
+}
 
 /** Where the next world is going to write its first answer, in half heights of the stage. */
 function answerBox(next: Element | null | undefined, width: number, height: number): Box | null {
@@ -65,34 +85,49 @@ export default function Feria() {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const foot = useRef<HTMLDivElement>(null);
+  const lamps = useRef<HTMLDivElement>(null);
   const near = useNear(section, "110%");
   const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);
+  /** Where the scroll moves nothing, the first scene has to say what the others do. */
+  const [whole, setWhole] = useState(false);
   const [lit, setLit] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
   const [night, setNight] = useState(true);
   const [turned, setTurned] = useState(false);
   const [launched, setLaunched] = useState(false);
+  /** Which lamps the visitor has switched off, and whether they know that it can be done. */
+  const [off, setOff] = useState(ALL_LIT);
+  const [switched, setSwitched] = useState(false);
   const [number, setNumber] = useState("");
   useDarkWorld("feria", night && !flat);
 
   /** What the drawing loop reads: it lives outside React because it changes on every frame. */
-  const scene = useRef({ show: null as Show | null, screens: 0, visible: false, redraw: null as ((digits: number[]) => void) | null, held: null as { x: number; y: number; yaw: number; moved: boolean } | null });
+  const scene = useRef({ show: null as Show | null, screens: 0, visible: false, off, redraw: null as ((digits: number[]) => void) | null, held: null as { x: number; y: number; yaw: number; moved: boolean } | null });
+
+  useEffect(() => {
+    scene.current.off = off;
+  }, [off]);
 
   useTravel(section, (screens, visible) => {
     const timeline = !still && CSS.supports("animation-timeline: view()");
     const at = timeline ? screens : PACE.feria.opens + 0.3;
     scene.current.screens = at;
     scene.current.visible = visible;
-    setSaid(SAID.find(({ from, to }) => at > from && at < to)?.act ?? null);
-    setNight(isNight(at));
+    setWhole(!timeline);
+    const act = SAID.find(({ from, to }) => at > from && at < to)?.act ?? null;
+    if (act === said) return;
+    setSaid(act);
+    // The next drawing needs all of them.
+    setOff(ALL_LIT);
   });
 
   useEffect(() => {
     const el = canvas.current;
     const box = stage.current;
-    if (!near || !el || !box) return;
+    if (!near || !el || !box || !lamps.current) return;
+    const buttons = lamps.current;
     const gl = el.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
     if (!gl || !Concrete.possible(gl)) return setFlat(true);
     const { current: state } = scene;
@@ -101,7 +136,7 @@ export default function Feria() {
     const show = state.show = new Show();
     const solver = new Solver();
     const steady = new Steady();
-    let frame = 0;
+    let stop = () => {};
     let last = 0;
     let order = 0;
     let cancelled = false;
@@ -125,7 +160,7 @@ export default function Feria() {
       const floor = foot.current ? (foot.current.offsetTop / height) * 2 - 1 : 0.6;
       set = { aspect, floor: floor - 0.07, family: getComputedStyle(box).getPropertyValue("--font-anybody").split(",")[0] };
       wall.cast({ width: Math.round(width * ratio), height: Math.round(height * ratio) });
-      show.fit(set, { y: 1 - ORB.y * 2, radius: orbRadius(aspect) * 2 });
+      show.fit(set, { y: 1 - ORB.y * 2, radius: orbRadius(aspect) * 2 }, lampsIn(box, buttons));
       const answer = answerBox(section.current?.nextElementSibling, width, height);
       const pictures: Picture[] = [{ act: "title" }, { act: "ride" }, { act: "raffle", digits }];
       if (answer) pictures.push({ act: "answer", digits: FIRST_ANSWER, box: answer });
@@ -135,24 +170,26 @@ export default function Feria() {
 
     state.redraw = (next) => {
       digits = next;
+      show.ask();
       void learn({ act: "raffle", digits }, true);
     };
 
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const ms = now - last;
       last = now;
       if (!wall.advance() || !room.ready || !show.has("title") || !state.visible) return;
-      // It shows by itself that it can be turned, once.
-      if (!arrived && state.screens > PACE.feria.opens && state.screens < CUES.ride.from) arrived = now;
+      // It shows by itself that it can be turned, once, when the name has been read.
+      if (!arrived && show.lamps.bright > LIT_WALL && state.screens < CUES.ride.from) arrived = now;
       if (arrived > 0 && now - arrived > GREETING.after) {
         arrived = -1;
-        if (!still && !state.held) show.push(GREETING.push);
+        if (!still && !state.held && show.lamps.bright > LIT_WALL) show.push(GREETING.push);
       }
+      show.lamps.off = state.off;
       if (!show.advance(state.screens, now, Math.min(0.05, ms / 1000), still)) return;
       steady.frame(ms);
-      room.draw(wall, show.bodies, show.count, show.lights, show.eye, show.sparks, show.soft, steady.share);
+      room.draw(wall, show.bodies, show.count, show.lamps.lights, show.eye, show.sparks, steady.share);
       setLit(true);
+      setNight(show.lamps.bright < DARK_WALL);
     };
 
     const watcher = new ResizeObserver(() => void build());
@@ -160,7 +197,9 @@ export default function Feria() {
     document.fonts.load(`900 100px ${family}`, LETTERS.join("")).catch(() => undefined).then(() => {
       if (cancelled) return;
       watcher.observe(box);
-      frame = requestAnimationFrame(draw);
+      // The drawings end where the text begins, and that depends on the language.
+      if (foot.current) watcher.observe(foot.current);
+      stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {
       cancelled = true;
@@ -168,15 +207,22 @@ export default function Feria() {
       state.redraw = null;
       solver.dispose();
       watcher.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [near, still, restarts]);
 
   const raffle = useCallback(() => {
+    if (scene.current.show?.dealing) return;
     const next = draw3();
+    setOff(ALL_LIT);
     scene.current.redraw?.(next);
     setNumber(next.join(""));
   }, []);
+
+  const toggle = (lamp: number) => {
+    setOff(off.map((was, i) => was !== (i === lamp)));
+    setSwitched(true);
+  };
 
   const inside = (event: PointerEvent) => {
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
@@ -233,7 +279,6 @@ export default function Feria() {
 
   const hint = said === "sky" ? !launched && feria.hand.sky : (said === "title" || said === "ride") && !turned && !still && feria.hand.cloud;
   const drawn = number && fill(feria.drawn, { number });
-  const texts: [Said, string][] = [["title", feria.intro], ["ride", feria.ride], ["sky", feria.sky], ["raffle", flat && drawn ? drawn : feria.raffle]];
   return (
     <section ref={section} className={`mundo ${anybody.variable}`} style={paceOf("feria")} data-mundo="feria" aria-labelledby="feria-titulo">
       <span id="feria" className="ancla" />
@@ -248,7 +293,8 @@ export default function Feria() {
             type="button"
             className={css.nube}
             aria-label={said === "sky" ? feria.launch : feria.turn}
-            data-mano={hint || ""}
+            data-mano={(lit && !flat && hint) || ""}
+            data-mano-alto={CLOUD_AT}
             hidden={flat}
             onPointerDown={press}
             onPointerMove={move}
@@ -257,8 +303,20 @@ export default function Feria() {
             onKeyDown={push}
           />
 
+          <div ref={lamps} className={css.lamparas} data-dicho={(said && said !== "sky" && !flat) || undefined}>
+            {feria.lamps.map((name, i) => (
+              <button key={name} type="button" aria-label={name} aria-pressed={!off[i]} onClick={() => toggle(i)} data-mano={switched ? "" : feria.hand.lamp} />
+            ))}
+          </div>
+
           <div ref={foot} className={css.pie}>
-            {texts.map(([act, text]) => <p key={act} data-dicho={said === act || undefined}>{text}</p>)}
+            {SAID.map(({ act }) => (
+              <div key={act} data-dicho={said === act || undefined}>
+                <p>{flat && act === "raffle" && drawn ? drawn : feria.says[act].did}</p>
+                {whole && act === "title" && <p>{SAID.slice(1).map((later) => feria.says[later.act].did).join(" ")}</p>}
+                {!(flat && PLAYED.includes(act)) && <p>{feria.says[act].play}</p>}
+              </div>
+            ))}
           </div>
           <div className={css.accion}>
             <a href={links.feria} target="_blank" rel="noreferrer" data-dicho={(said && said !== "raffle") || undefined}>{feria.visit}</a>

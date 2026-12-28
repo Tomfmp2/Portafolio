@@ -4,6 +4,7 @@
   --amarillo: #e4dc3f;
   color: #141414;
   font-family: var(--font-anybody), system-ui, sans-serif;
+  transition: color 0.2s;
 }
 
 .escena[data-noche] {
@@ -55,23 +56,58 @@
   outline-offset: -0.8rem;
 }
 
+/* Each one is over the lamp that the canvas draws there, and takes the pointer for it. */
+.lamparas {
+  position: absolute;
+  top: 0.55rem;
+  left: 50%;
+  display: flex;
+  justify-content: space-between;
+  width: calc(44vw + 3rem);
+  transform: translateX(-50%);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.lamparas[data-dicho] {
+  visibility: visible;
+}
+
+.lamparas button {
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  pointer-events: auto;
+}
+
 .pie {
   position: absolute;
   bottom: 5.5svh;
   left: var(--margen);
   display: grid;
   align-items: end;
-  width: min(52vw, 33em);
-  font-size: clamp(1.1rem, 1.62vw, 1.9rem);
-  font-weight: 650;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  width: min(56vw, 25em);
+  font-size: clamp(1.35rem, 2.15vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.13;
+  letter-spacing: -0.015em;
   pointer-events: none;
 }
 
 .pie p {
   margin: 0;
   text-wrap: pretty;
+}
+
+.pie p + p {
+  margin-top: 0.55em;
+  font-size: max(0.68em, 1rem);
+  font-weight: 560;
+  line-height: 1.25;
+  letter-spacing: 0;
 }
 
 .accion {
@@ -84,15 +120,15 @@
   pointer-events: none;
 }
 
-.pie p,
+.pie > div,
 .accion > * {
   grid-area: 1 / 1;
   visibility: hidden;
   opacity: 0;
-  transition: opacity 0.35s, visibility 0.35s, color 0.4s;
+  transition: opacity 0.35s, visibility 0.35s;
 }
 
-.pie p[data-dicho],
+.pie > div[data-dicho],
 .accion > [data-dicho] {
   visibility: visible;
   opacity: 1;
@@ -152,19 +188,39 @@
 
 .plano {
   position: absolute;
-  inset: 13svh var(--margen) 24svh;
+  inset: 11svh var(--margen) 24svh;
   display: grid;
-  grid-template-rows: 1fr 1fr;
+  align-content: center;
+  gap: 2.5svh;
   margin: 0;
-  font-size: min(30svh, 18.5vw);
   font-weight: 900;
-  line-height: 1;
+  font-stretch: 100%;
+  line-height: 0.8;
   isolation: isolate;
 }
 
-.plano > span {
+/* Each row is as wide as the page: these are its widths in sizes of the letter, for each stretch. */
+.plano > [aria-hidden] {
+  --letras: 2.8;
   display: flex;
   justify-content: space-between;
+  font-size: calc((100vw - 2 * var(--margen)) / var(--letras));
+}
+
+.plano > [aria-hidden]:last-child {
+  --letras: 4.15;
+}
+
+@media (min-aspect-ratio: 3/2) {
+  .plano { font-stretch: 150%; }
+  .plano > [aria-hidden] { --letras: 4.4; }
+  .plano > [aria-hidden]:last-child { --letras: 6.3; }
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .plano { font-stretch: 60%; }
+  .plano > [aria-hidden] { --letras: 1.55; }
+  .plano > [aria-hidden]:last-child { --letras: 2.45; }
 }
 
 .plano > span > span {
@@ -177,11 +233,22 @@
 .plano > span > span:nth-child(3n) { color: var(--amarillo); }
 
 @media (max-width: 820px) {
+  /* Under the name and the index. */
+  .lamparas {
+    top: 3.6rem;
+    width: calc(44vw + 2.6rem);
+  }
+
+  .lamparas button {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+
   .pie {
     right: var(--margen);
     bottom: calc(3.4svh + 4.6rem);
     width: auto;
-    font-size: 1.12rem;
+    font-size: clamp(1.2rem, 5.6vw, 1.7rem);
   }
 
   .accion {
@@ -194,11 +261,21 @@
 
 /* A phone lying down. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .lamparas {
+    top: 0.3rem;
+    width: calc(30vw + 2.6rem);
+  }
+
   .pie {
     right: auto;
     bottom: 4svh;
-    width: 58vw;
-    font-size: 0.95rem;
+    width: 62vw;
+    font-size: 1.1rem;
+  }
+
+  .pie p + p {
+    margin-top: 0.2em;
+    font-size: 0.9rem;
   }
 
   .accion {

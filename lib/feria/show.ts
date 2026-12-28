@@ -2,8 +2,10 @@ import { tieHoles } from "../concrete";
 import { PACE } from "../pace";
 import { TRACE } from "./cloud";
 import { Fireworks } from "./fireworks";
+import { LAMP, Lamps } from "./lamps";
 import { BALLS, chimneyOf, lampGap, type Picture, type Stage } from "./pictures";
-import { BODY, LAMPS, type Lights } from "./room";
+import { BODY, LAMPS } from "./room";
+import { clamp, ease, mix, span } from "./steps";
 
 /**
  * What happens in the room, and when. It counts in screens of scroll from the moment the world
@@ -14,33 +16,29 @@ type Act = Picture["act"];
 /** The balls come out of the wall, and after that every scene is a drawing or the sky. */
 type Scene = "wall" | Act | "sky";
 
+/** A scene that takes the place of the one `before`, and how much of the change is done, from 0 to 1. */
+export interface Moment {
+  scene: Scene;
+  before: Scene;
+  k: number;
+  screens: number;
+  /** Whether the balls of the raffle are going to another number. */
+  dealing: boolean;
+}
+
 /** Screens between which each scene takes the place of the one before. */
 export const CUES: Record<Exclude<Scene, "wall">, { from: number; to: number }> = {
-  title: { from: 0.64, to: PACE.feria.opens },
+  title: { from: 0.6, to: 1.16 },
   ride: { from: 2.25, to: 2.8 },
   sky: { from: 3.7, to: 4.15 },
   raffle: { from: 5.3, to: 5.9 },
   answer: { from: PACE.feria.stays, to: PACE.feria.stays + PACE.api.opens * 0.72 },
 };
 const SCENES: Scene[] = ["wall", "title", "ride", "sky", "raffle", "answer"];
-/** Screens in which the light of the last world becomes three lamps. */
-const PARTING = { from: 0.5, to: 1.18 };
-
-/** Height of the lamps and distance to the wall, and where the visitor looks from. */
-const LAMP = { up: 0.74, away: 3.4, bulb: 0.017 };
+/** Where the visitor looks from. */
 const EYE = 7;
 /** How far the visitor moves with the pointer: the balls slide over their shadows. */
 const LEAN = { x: 0.55, y: 0.3 };
-
-/** Together they are white. */
-const WHITE = [2.3, 0.1, 0.05, 0.07, 1.98, 0.12, 0.04, 0.14, 2.1];
-/** The three colours that the orb of the last world is made of. */
-const ORB = [0.6, 0.075, 0.06, 0.66, 0.3, 0.03, 0.46, 0.14, 0.13];
-/** It lights as if it were this far from the wall, although it is seen next to it. */
-const ORB_AWAY = 0.66;
-/** What the green lamp has to be for the wall to have the colour of the next world. */
-const ANSWER = [0, 0, 0, 0.075, 2.35, 0.62, 0, 0, 0];
-const DIM = { day: [0.032, 0.035, 0.042], night: [0.013, 0.018, 0.034], answer: [0.01, 0.03, 0.016] } as const;
 
 /** Balls of the smoke of the locomotive, how many go together in each puff, and how many times they go up in a second. */
 const SMOKE = { balls: 42, puff: 7, pace: 0.15 };
@@ -49,12 +47,7 @@ const LAG = 0.36;
 /** The cloud goes back to its place like something heavy that hangs: how hard it is pulled and what it loses. */
 const SPRING = { pull: 26, loss: 4.4 };
 /** Seconds that the balls of the raffle take to be another number. */
-const DEAL = 1.5;
-
-const clamp = (x: number) => Math.min(1, Math.max(0, x));
-const ease = (x: number) => x * x * (3 - 2 * x);
-const span = (x: number, { from, to }: { from: number; to: number }) => clamp((x - from) / (to - from));
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const DEAL = 1.1;
 
 /** Numbers of a ball in space, before it is told apart from the rest: across, up, away and radius. */
 const SPOT = 4;
@@ -68,12 +61,10 @@ export interface Hand {
 export class Show {
   readonly bodies = new Float32Array((BALLS + SMOKE.balls) * BODY);
   readonly count = BALLS + SMOKE.balls;
-  readonly lights: Lights = { places: new Float32Array(LAMPS * 3), colours: new Float32Array(LAMPS * 3), bulbs: new Float32Array(LAMPS), dim: [0, 0, 0], spot: 1 };
+  readonly lamps = new Lamps();
   readonly sparks = new Float32Array(LAMPS * 3);
   readonly eye: [number, number, number] = [0, 0, EYE];
   readonly sky = new Fireworks();
-  /** 1 while the lamps are still the orb of the last world. */
-  soft = 1;
   /** Where the visitor is holding the cloud. */
   hand: Hand | null = null;
   /** Where the pointer is, from -1 to 1. */
@@ -82,10 +73,11 @@ export class Show {
   private stage: Stage = { aspect: 1, floor: 0.6, family: "" };
   private lampGap = 0.5;
   private holes: { x: number; y: number }[] = [];
-  private orb = { y: 0, radius: 0.184 };
   private readonly clouds = new Map<Act, Float32Array>();
   /** The number that was there before, while the balls go to the new one. */
   private dealt: { before: Float32Array; at: number } | null = null;
+  /** Whether a new number has been asked for, and it is still being worked out. */
+  private asked = false;
   private readonly turn = { yaw: 0, pitch: 0, yawing: 0, pitching: 0 };
   private readonly odds = Float32Array.from({ length: (BALLS + SMOKE.balls) * 3 }, () => Math.random());
   private readonly here = new Float32Array(BALLS * SPOT);
@@ -96,22 +88,31 @@ export class Show {
   private readonly order = Array.from({ length: BALLS + SMOKE.balls }, (_, i) => i);
   private shown = "";
 
-  /** `orb` is the light that the last world leaves waiting: how high it is and how big. */
-  fit(stage: Stage, orb: { y: number; radius: number }) {
+  /** The orb that the last world leaves waiting, and where the lamps are going to be seen: see Lamps. */
+  fit(stage: Stage, orb: Parameters<Lamps["fit"]>[1], seen: Parameters<Lamps["fit"]>[2]) {
     this.stage = stage;
-    // From where the visitor looks, it has to be exactly over the other one.
-    const near = (EYE - ORB_AWAY) / EYE;
-    this.orb = { y: orb.y * near, radius: orb.radius * near };
     this.lampGap = lampGap(stage.aspect);
+    this.lamps.fit(this.lampGap, orb, seen);
     this.holes = tieHoles(stage.aspect).map(({ x, y }) => ({ x: x * 2 - stage.aspect, y: 1 - y * 2 }));
     this.clouds.clear();
     this.dealt = null;
+    this.asked = false;
     this.sky.aspect = stage.aspect;
     this.shown = "";
   }
 
   has(act: Act) {
     return this.clouds.has(act);
+  }
+
+  /** Whether the balls of the raffle are going to another number. */
+  get dealing() {
+    return this.asked || this.dealt !== null;
+  }
+
+  /** The lamps go down while the next number is worked out. */
+  ask() {
+    this.asked = true;
   }
 
   /** Takes the balls of a drawing, as the solver gives them. With `at` they go to it on their own. */
@@ -127,6 +128,7 @@ export class Show {
     }
     this.clouds.set(act, own);
     if (at !== undefined && before) this.dealt = { before, at };
+    this.asked = false;
     this.shown = "";
   }
 
@@ -155,7 +157,9 @@ export class Show {
       this.dealt = null;
       this.shown = "";
     }
-    const alive = !still && (nights > 0 || this.dealt || scene === "ride" || (before === "ride" && k < 1));
+    const moment: Moment = { scene, before, k, screens, dealing: this.dealing };
+    const changing = this.lamps.change(moment, now, seconds, still);
+    const alive = changing || (!still && (nights > 0 || this.dealt || scene === "ride" || (before === "ride" && k < 1)));
     const state = `${screens.toFixed(4)} ${turn.yaw.toFixed(4)} ${turn.pitch.toFixed(4)} ${eye[0].toFixed(3)} ${eye[1].toFixed(3)} ${alive ? now : ""}`;
     if (state === this.shown) return false;
     this.shown = state;
@@ -170,7 +174,8 @@ export class Show {
     this.spots.set(this.there);
     this.smoke(scene === "ride" ? clamp((k - 0.8) * 5) : before === "ride" ? clamp(1 - k * 5) : 0, now);
     this.spin(1 - nights);
-    this.light(scene, before, k, screens);
+    this.lamps.shine(moment, this.sky, eye);
+    this.sparks.set(this.sky.colours);
     this.sort();
     return true;
   }
@@ -297,38 +302,6 @@ export class Show {
       spots[at + 1] = UP + up * cp - away * sp;
       spots[at + 2] = PIVOT + up * sp + away * cp;
     }
-  }
-
-  private light(scene: Scene, before: Scene, k: number, screens: number) {
-    const { lights: { places, colours, bulbs }, orb, sky } = this;
-    const parted = ease(span(screens, PARTING));
-    this.soft = 1 - ease(clamp(parted * 1.6));
-    const spark = scene === "sky" ? clamp(k * 3 - 2) : before === "sky" ? clamp(1 - k * 2.5) : 0;
-    const lamps = scene === "sky" ? clamp(1 - k * 1.6) : before === "sky" ? clamp(k * 2.4 - 0.85) : 1;
-    const answer = scene === "answer" ? k : 0;
-    for (let lamp = 0; lamp < LAMPS; lamp++) {
-      const at = lamp * 3, side = lamp - 1;
-      if (spark > 0) {
-        sky.light(lamp, places, colours, bulbs, spark);
-        continue;
-      }
-      // Around each other at first, and then each one to its place, up and towards the visitor.
-      const way = lamp * 2.1 + screens * 1.4;
-      const away = mix(ORB_AWAY, LAMP.away, parted ** 1.7);
-      places[at] = mix(Math.cos(way) * orb.radius * 0.4, side * this.lampGap, parted);
-      places[at + 1] = mix(orb.y + Math.sin(way) * orb.radius * 0.4, LAMP.up, parted);
-      places[at + 2] = away;
-      const goodbye = answer && side ? 1 - ease(clamp((answer - (side < 0 ? 0.1 : 0.3)) / 0.45)) : 1;
-      for (let c = 0; c < 3; c++) {
-        const own = mix(mix(ORB[at + c], WHITE[at + c], ease(clamp(parted * 1.5))), ANSWER[at + c], side ? 0 : ease(answer));
-        colours[at + c] = own * ease(lamps) * goodbye;
-      }
-      bulbs[lamp] = mix(orb.radius * 0.86, LAMP.bulb, clamp(parted * 1.9)) * lamps * goodbye * (1 - answer);
-    }
-    const nights = scene === "sky" ? ease(clamp(k * 1.6)) : before === "sky" ? 1 - ease(clamp(k * 1.6 - 0.4)) : 1 - ease(clamp(parted * 1.3));
-    this.lights.dim = [0, 1, 2].map((c) => mix(mix(DIM.day[c], DIM.night[c], nights), DIM.answer[c], ease(answer))) as [number, number, number];
-    this.lights.spot = (1 - nights) * (1 - ease(answer) * 0.85);
-    this.sparks.set(sky.colours);
   }
 
   /** The ones that are closest to the wall go first. */

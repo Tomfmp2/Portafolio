@@ -99,9 +99,12 @@ export function trainOf({ aspect, floor }: Stage) {
   const top = ceilingOf(aspect);
   const base = floor - 0.02;
   if (aspect < 0.8) {
-    // There is no room for the wagons: what they carry stands behind the locomotive.
-    const height = Math.min(room / (LOCOMOTIVE.wide / 1000), (base - top) * 0.62);
-    return { base, engine: { x: 0, height }, loads: [{ shape: NUTCRACKER, x: room * 0.27, height: base - top }, { shape: TREE, x: -room * 0.25, height: (base - top) * 1.02 }], wagon: 0 };
+    // There is no room for the wagons: the locomotive goes between what they carry, as under a tree at home.
+    const wide = ({ wide }: Shape, height: number) => (wide * height) / 1000;
+    const height = Math.min(base - top, room / 1.75);
+    const tree = wide(TREE, height), soldier = wide(NUTCRACKER, height);
+    const engine = Math.min(((room - tree - soldier) * 1.16 * 1000) / LOCOMOTIVE.wide, height * 0.6);
+    return { base, engine: { x: (tree - soldier) / 2, height: engine }, loads: [{ shape: NUTCRACKER, x: (room - soldier) / 2, height }, { shape: TREE, x: (tree - room) / 2, height }], wagon: 0 };
   }
   const engine = Math.min((room * 0.4) / (LOCOMOTIVE.wide / 1000), (base - top) * 0.78);
   const long = (engine * LOCOMOTIVE.wide) / 1000;
@@ -176,6 +179,8 @@ export function orderOf(picture: Picture, stage: Stage, seed = 7): Order {
     return coverageOf(pen).alpha;
   });
   const lamps = lampGap(aspect) * detail;
+  // What a single lamp draws can be drawn from anywhere: the balls hang so high that they are out of sight.
+  const gaps = alone ? { from: lamps * 1.8, to: lamps * 3.2 } : { from: lamps * 0.35, to: lamps * 2 };
   const largest = LARGEST * Math.min(1, Math.max(0.45, aspect / 1.5)) * detail;
-  return { drawings, width, height, gaps: { from: Math.round(lamps * 0.35), to: Math.round(lamps * 2) }, sizes: SIZES.map((size) => size * largest), count: BALLS, seed };
+  return { drawings, width, height, gaps: { from: Math.round(gaps.from), to: Math.round(gaps.to) }, sizes: SIZES.map((size) => size * largest), count: BALLS, seed };
 }
