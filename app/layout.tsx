@@ -17,12 +17,16 @@ const balloon = Rubik({
   variable: '--font-balloon',
 })
 
+// Vercel says which address people use, so a new domain needs no change here.
+const address = process.env.VERCEL_PROJECT_PRODUCTION_URL
+
 const title = 'Tomás Medina, desarrollador full-stack'
 const description =
   'Portafolio de Tomás Felipe Medina Prada, desarrollador full-stack en Bucaramanga: interfaz, API, base de datos y despliegue, con proyectos que se pueden usar aquí mismo.'
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://portafolio-alpha-nine-96.vercel.app'),
+  metadataBase: new URL(address ? `https://${address}` : 'http://localhost:3000'),
+  alternates: { canonical: '/' },
   title,
   description,
   authors: [{ name: 'Tomás Felipe Medina Prada' }],
@@ -30,7 +34,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'es_CO',
-    url: 'https://portafolio-alpha-nine-96.vercel.app',
+    url: '/',
     title,
     description,
     siteName: 'Tomás Medina',

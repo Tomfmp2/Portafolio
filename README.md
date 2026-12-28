@@ -1,6 +1,6 @@
 # Portafolio de Tomás Medina
 
-Mi sitio personal: <https://portafolio-alpha-nine-96.vercel.app>
+Mi sitio personal: <https://tomasmedina.vercel.app>
 
 Son siete secciones y cada una está hecha de un material distinto. No hay videos: todo se dibuja en el equipo de quien lo visita, y casi todo se puede tocar.
 
