@@ -5,6 +5,7 @@ import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useLanguage } from "@/hooks/use-language";
 import { useTravel } from "@/hooks/use-travel";
 import { Balloons, type InflationReport } from "@/lib/air/balloons";
+import { openPage } from "@/lib/calm";
 import type { Colour } from "@/lib/air/renderer";
 import { PACE, paceOf } from "@/lib/pace";
 import { fill } from "@/lib/text";
@@ -103,10 +104,11 @@ export default function Air() {
         made = new Balloons(surface, { weight: WEIGHT, family, ink: INK, wall: WALL, paints: PAINTS, still, onReport: setReport });
       } catch {
         // No WebGL2: the printed name stays, which is a finished cover on its own.
-        return;
+        return openPage();
       }
       fitScreen();
       await made.write(letters());
+      openPage();
       if (!alive) return;
       toy.current = made;
       made.show(shown.current);

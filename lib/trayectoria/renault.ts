@@ -17,10 +17,8 @@ export interface Model {
  * Each number is the difference with the one before, with its low and its high bytes apart: that way it takes
  * less than half when it is compressed.
  */
-export async function loadRenault(url: string): Promise<Model> {
-  const response = await fetch(url);
-  if (!response.ok || !response.body) throw new Error(`${url}: ${response.status}`);
-  const plain = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+export async function unpack(file: Blob): Promise<Model> {
+  const plain = await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const [count, total, solid, , width, height] = new Uint32Array(plain, 0, 6);
   const bytes = new Uint8Array(plain, 24);
   let at = 0;

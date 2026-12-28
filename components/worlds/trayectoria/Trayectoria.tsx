@@ -9,10 +9,13 @@ import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
+import { opened } from "@/lib/calm";
+import { downloadAhead } from "@/lib/download";
 import { everyFrame } from "@/lib/frames";
 import { PACE, paceOf } from "@/lib/pace";
 import { Steady } from "@/lib/steady";
 import { DAWN, Drive, TOWARDS_SUN, closestStop, gapAt, screensOf } from "@/lib/trayectoria/drive";
+import { FILES } from "@/lib/trayectoria/files";
 import { Road } from "@/lib/trayectoria/road";
 import { STOPS, bendAt, headingAt, lengthFor, marksFrom } from "@/lib/trayectoria/route";
 import { Springs } from "@/lib/trayectoria/springs";
@@ -80,6 +83,11 @@ export default function Trayectoria() {
     setDazzled(driven > DAWN.to + TOWARDS_SUN * DAZZLED);
     if (flat || still) setStop(STOPS.findIndex((_, i) => screensOf(i) === closestStop(driven)));
   });
+
+  // They weigh more than all the rest, so they are on their way long before anybody gets here.
+  useEffect(() => {
+    void opened.then(() => downloadAhead(Object.values(FILES)));
+  }, []);
 
   useEffect(() => {
     const el = canvas.current;

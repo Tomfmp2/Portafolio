@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { goodMoment, stir } from "@/lib/calm";
+import { goodMoment, opened, stir } from "@/lib/calm";
 
 /** How far below the screen a world begins to be prepared, in parts of its height. */
 const AHEAD = "200%";
@@ -16,6 +16,7 @@ export function useNear(target: RefObject<HTMLElement | null>) {
     const el = target.current;
     if (!el) return;
     let frame = 0;
+    let gone = false;
     const observer = new IntersectionObserver((entries) => {
       cancelAnimationFrame(frame);
       // A busy page gets several notices at once: only the last one still holds.
@@ -31,8 +32,9 @@ export function useNear(target: RefObject<HTMLElement | null>) {
       stir();
       setNear(true);
     };
-    observer.observe(el);
+    void opened.then(() => { if (!gone) observer.observe(el); });
     return () => {
+      gone = true;
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
