@@ -1,3 +1,4 @@
+import { stir } from "@/lib/calm";
 import { Bodies, type Body } from "./bodies";
 import type { InflateRequest } from "./inflate.worker";
 import type { InflatedGlyph } from "./inflate";
@@ -70,6 +71,8 @@ const PUMP_LIMIT = 0.1;
 const DRAG_SLOP = 9;
 const REST_AFTER = 14;
 const COLLISION_FIT = 0.97;
+/** What a letter does each second when it is being inflated, and when it falls or is thrown. */
+const LIVELY = { air: 0.1, pixels: 40 };
 
 export class Balloons {
   readonly bodies = new Bodies();
@@ -385,9 +388,15 @@ export class Balloons {
     const idle = (now - this.lastTouched) / 1000;
     this.animate(dt, now / 1000, Math.max(0, 1 - idle / REST_AFTER));
     this.draw();
+    if (this.lively) stir();
     const busy = idle < REST_AFTER || !this.bodies.still;
     this.frame = busy && this.visible ? requestAnimationFrame(this.tick) : 0;
   };
+
+  /** Whether a letter is doing something more than swaying. */
+  private get lively() {
+    return this.letters.some(({ delay, air, body }) => delay > 0 || Math.abs(air.speed) > LIVELY.air || Math.hypot(body.vx, body.vy) > LIVELY.pixels);
+  }
 
   private animate(dt: number, time: number, sway: number) {
     const { pointer, width, height } = this;

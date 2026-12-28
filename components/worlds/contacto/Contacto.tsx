@@ -57,7 +57,7 @@ export default function Contacto() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const near = useNear(section, "60%");
+  const near = useNear(section);
   const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);

@@ -1,3 +1,5 @@
+import { goodMoment } from "@/lib/calm";
+
 /** One triangle that covers the whole canvas. */
 export const WHOLE_CANVAS = `#version 300 es
 void main() {
@@ -6,34 +8,66 @@ void main() {
 
 interface ParallelCompile { COMPLETION_STATUS_KHR: number }
 
+/** The last program that went to be compiled, and whether this device does it without stopping everything else. */
+let last: Shader | null = null;
+let aside = false;
+
 /**
- * A program that compiles away from the page. Until it is `ready`, anything asked
- * of it would make the page wait, and a frame would be lost.
+ * A program that nobody waits for. Most graphics cards stop drawing while they compile one, so they go one
+ * by one and in a good moment, and what sets them going is to ask whether they are `ready`. Until then
+ * nothing else can be asked of them: the page would wait for the answer, and a frame would be lost.
  */
 export class Shader {
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
+  private readonly sources: string[];
+  private readonly world: Element | null;
   private readonly places = new Map<string, WebGLUniformLocation | null>();
+  /** Passed as soon as the graphics card gets to this program. */
+  private sent: WebGLSync | null = null;
   private finished = false;
 
   constructor(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
     this.gl = gl;
     this.program = gl.createProgram()!;
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+    this.sources = [vertex, fragment];
+    this.world = gl.canvas instanceof Element ? gl.canvas.closest("section") : null;
+  }
+
+  private send() {
+    const { gl, program, sources } = this;
+    [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((type, i) => {
       const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, source);
+      gl.shaderSource(shader, sources[i]);
       gl.compileShader(shader);
-      gl.attachShader(this.program, shader);
-    }
-    gl.linkProgram(this.program);
+      gl.attachShader(program, shader);
+    });
+    gl.linkProgram(program);
+    this.sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    last = this;
+  }
+
+  private get compiling() {
+    const { gl, program, sent } = this;
+    if (this.finished || !sent || gl.isContextLost()) return false;
+    if (gl.getSyncParameter(sent, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+    const parallel = gl.getExtension("KHR_parallel_shader_compile") as ParallelCompile | null;
+    const pending = parallel !== null && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR);
+    aside ||= pending;
+    return pending;
   }
 
   get ready() {
     const { gl, program } = this;
     if (this.finished) return true;
     if (gl.isContextLost()) return false;
-    const parallel = gl.getExtension("KHR_parallel_shader_compile") as ParallelCompile | null;
-    if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return false;
+    if (!this.sent) {
+      const welcome = !this.world || goodMoment(this.world);
+      if (welcome && (aside || !last?.compiling)) this.send();
+      return false;
+    }
+    if (this.compiling) return false;
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       const logs = (gl.getAttachedShaders(program) ?? []).map((shader) => gl.getShaderInfoLog(shader));
       throw new Error(`shader: ${logs.join(" ") || gl.getProgramInfoLog(program)}`);

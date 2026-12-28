@@ -70,7 +70,7 @@ export default function Api() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const number = useRef<HTMLButtonElement>(null);
   const labels = useRef<HTMLDivElement>(null);
-  const near = useNear(section, "60%");
+  const near = useNear(section);
   const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);

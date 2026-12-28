@@ -243,7 +243,8 @@ export class Wall {
 
   /** Does the next part of the wall. True when all of it is ready to be lit. */
   advance() {
-    return this.concrete.advance() && this.lightShader.ready && this.filmShader.ready;
+    const cast = this.concrete.advance();
+    return this.lightShader.ready && this.filmShader.ready && cast;
   }
 
   /** Lights the wall. While it is under the film, what is seen is up to `peel`. */

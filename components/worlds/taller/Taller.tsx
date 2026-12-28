@@ -48,7 +48,7 @@ export default function Taller() {
   const places = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLButtonElement>(null);
   const bolts = useRef<HTMLDivElement>(null);
-  const near = useNear(section, "60%");
+  const near = useNear(section);
   const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);

@@ -88,7 +88,7 @@ export default function Feria() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const lamps = useRef<HTMLDivElement>(null);
-  const near = useNear(section, "110%");
+  const near = useNear(section);
   const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);
@@ -179,7 +179,8 @@ export default function Feria() {
     const draw = (now: number) => {
       const ms = now - last;
       last = now;
-      if (!wall.advance() || !room.ready || !show.has("title") || !state.visible) return;
+      const cast = wall.advance();
+      if (!room.ready || !cast || !show.has("title") || !state.visible) return;
       // It shows by itself that it can be turned, once, when the name has been read.
       if (!arrived && show.lamps.bright > LIT_WALL && state.screens < CUES.ride.from) arrived = now;
       if (arrived > 0 && now - arrived > GREETING.after) {

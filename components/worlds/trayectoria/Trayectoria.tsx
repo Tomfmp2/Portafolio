@@ -47,7 +47,7 @@ export default function Trayectoria() {
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const near = useNear(section, "60%");
+  const near = useNear(section);
   const restarts = useContextRestarts(canvas);
 
   const [flat, setFlat] = useState(false);

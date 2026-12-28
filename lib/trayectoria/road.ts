@@ -98,7 +98,8 @@ export class Road {
 
   get ready() {
     if (this.failure) throw this.failure;
-    return Boolean(this.meshes.hill) && this.vehicle.ready && this.painted.size > 0 && this.programs.every((shader) => shader.ready);
+    // The programs come first: they can be compiled while the photographs are on their way.
+    return this.programs.every((shader) => shader.ready) && Boolean(this.meshes.hill) && this.vehicle.ready && this.painted.size > 0;
   }
 
   private get programs() {

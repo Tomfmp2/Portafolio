@@ -1,20 +1,41 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { goodMoment, stir } from "@/lib/calm";
 
-/** True from the moment an element is about to come on screen: the heavy parts of a world wait for it. */
-export function useNear(target: RefObject<HTMLElement | null>, margin = "120%") {
+/** How far below the screen a world begins to be prepared, in parts of its height. */
+const AHEAD = "200%";
+
+/**
+ * True from the first good moment in which an element is about to come on screen: the heavy parts of a
+ * world wait for it. The ones that somebody jumps over are not prepared until they come back to them.
+ */
+export function useNear(target: RefObject<HTMLElement | null>) {
   const [near, setNear] = useState(false);
   useEffect(() => {
-    if (!target.current) return;
+    const el = target.current;
+    if (!el) return;
+    let frame = 0;
     const observer = new IntersectionObserver((entries) => {
-      // A busy page gets several notices at once, and the first one may say that it was still far.
-      if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
-      setNear(true);
+      cancelAnimationFrame(frame);
+      // A busy page gets several notices at once: only the last one still holds.
+      if (entries[entries.length - 1].isIntersecting) wait();
+    }, { rootMargin: `${AHEAD} 0px` });
+    const wait = () => {
+      if (!goodMoment(el)) {
+        frame = requestAnimationFrame(wait);
+        return;
+      }
       observer.disconnect();
-    }, { rootMargin: `${margin} 0px` });
-    observer.observe(target.current);
-    return () => observer.disconnect();
-  }, [target, margin]);
+      // Two worlds are never prepared at once.
+      stir();
+      setNear(true);
+    };
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [target]);
   return near;
 }

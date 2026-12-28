@@ -55,6 +55,8 @@ export default function Air() {
   const foot = useRef<HTMLDivElement>(null);
   const toy = useRef<Balloons | null>(null);
   const touched = useRef(0);
+  /** Whether the letters can be seen: somebody may open the page further down, before they exist. */
+  const shown = useRef(true);
   const [inflated, setInflated] = useState(false);
   const [loose, setLoose] = useState(false);
   /** Whether the pointer is over a letter, and how many of the things that can be done with one are known. */
@@ -107,6 +109,7 @@ export default function Air() {
       await made.write(letters());
       if (!alive) return;
       toy.current = made;
+      made.show(shown.current);
       setInflated(true);
       const name = new URLSearchParams(location.search).get("para")?.trim().slice(0, MAX_LETTERS);
       if (name) setGuest(name);
@@ -145,11 +148,12 @@ export default function Air() {
   const last = useRef(0);
   useTravel(section, (screens, visible) => {
     const progress = Math.min(1, Math.max(0, (screens - FLIGHT.from) / (FLIGHT.to - FLIGHT.from)));
-    toy.current?.show(visible && progress < 1);
+    shown.current = visible && progress < 1;
+    toy.current?.show(shown.current);
     toy.current?.leave(progress);
     const jump = screens - last.current;
     last.current = screens;
-    if (visible && progress < 1 && Math.abs(jump) < 0.5) toy.current?.shake(0, -jump * 900);
+    if (shown.current && Math.abs(jump) < 0.5) toy.current?.shake(0, -jump * 900);
   });
 
   // Phones that share their tilt without asking for permission let gravity follow the hand.

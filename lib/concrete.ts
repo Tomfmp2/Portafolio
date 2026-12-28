@@ -226,7 +226,7 @@ export class Concrete {
 
   /** Does the next strip. True when the whole wall is ready to be lit. */
   advance() {
-    if (this.measuring || !this.relief || !this.mouldShader.ready || !this.castShader.ready) return false;
+    if (!this.mouldShader.ready || !this.castShader.ready || this.measuring || !this.relief) return false;
     if (this.strip >= STRIPS * 2) return true;
     const { gl, size: { width, height } } = this;
     const moulding = this.strip < STRIPS;
