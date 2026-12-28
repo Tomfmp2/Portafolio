@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { Overpass } from "next/font/google";
 import Phrase from "@/components/shell/Phrase";
 import { useContextRestarts } from "@/hooks/use-context-restarts";
@@ -218,7 +218,7 @@ export default function Trayectoria() {
       <div ref={stage} className={`escena ${css.escena}`}>
         <div className={css.noche} data-lista={painted || undefined}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} />
-          {flat && stop >= 0 && <p className={css.plano} aria-hidden="true"><span>{STOPS[stop].year}</span><span>{STOPS[stop].name}</span></p>}
+          {flat && stop >= 0 && <p className={css.plano} aria-hidden="true">{[STOPS[stop].year, STOPS[stop].name].map((word) => <span key={word} style={{ "--letras": word.length } as CSSProperties}>{word}</span>)}</p>}
           <h2 id="trayectoria-titulo" className="solo-lector">{trayectoria.title}</h2>
           <button
             type="button"

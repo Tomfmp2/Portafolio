@@ -174,7 +174,7 @@
 /* A tall screen stacks the pieces of each word: the letters stay as big as the screen allows. */
 @media (max-width: 700px) and (orientation: portrait) {
   .nombre {
-    --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho-alto)), calc(63svh / (var(--filas-alto) * 0.83 + 0.12)));
+    --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho-alto)), calc(min(63svh, 100svh - 17.6rem) / (var(--filas-alto) * 0.83 + 0.12)));
     inset: 4rem var(--margen) 13rem;
     line-height: 0.83;
   }
@@ -194,6 +194,24 @@
   .pie {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.9rem;
+  }
+
+  .quien {
+    max-width: none;
+    font-size: 1rem;
+  }
+
+  .bomba label {
+    margin-bottom: 0;
+    font-size: 0.86rem;
+  }
+}
+
+/* A phone lying down. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .nombre {
+    --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho)), calc((100svh - 9.2rem) / (var(--filas) * 0.85 + 0.12)));
+    inset: 3.7rem var(--margen) 5.5rem;
   }
 
   .quien {
