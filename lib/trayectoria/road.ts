@@ -1,4 +1,6 @@
-import { Shader, WHOLE_CANVAS, chanceTexture, loadBitmap } from "@/lib/gl";
+import { download } from "@/lib/download";
+import { Shader, WHOLE_CANVAS, chanceTexture } from "@/lib/gl";
+import { FILES } from "./files";
 import { BACKDROP, LAMP, TOWN } from "./glsl/backdrop";
 import { ALONG, BANK, BAND, GROUND, IN_SIGHT, LAYING, RAIL, ROAD, TILE, WORD } from "./glsl/ground";
 import { PLANT, PLANT_AT } from "./glsl/plants";
@@ -20,7 +22,6 @@ export interface Moment extends Seen {
   dawn: number;
 }
 
-const FOLDER = "/trayectoria/";
 /** The place of each texture never changes, so each program is told only once. */
 const UNITS = {
   chance: 0, words: 1, tile: 2, verge: 3, water: 4, mountains: 5, clouds: 6, plants: 7, layer: 8, footprint: 9, sign: 10,
@@ -179,18 +180,14 @@ export class Road {
 
   private async load(far: number) {
     // Numbers, not colours: nobody may correct them on the way.
-    const picture = (file: string) => loadBitmap(`${FOLDER}${file}.avif`, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-    const pictures = { mountains: "montanas", clouds: "nubes", plants: "plantas" } satisfies Partial<Record<Texture, string>>;
+    const picture = async (file: string) => createImageBitmap(await download(file), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
     const [ground, town] = await Promise.all([
-      picture("suelo"),
-      fetch(`${FOLDER}ciudad.bin`).then((response) => {
-        if (!response.ok) throw new Error(`ciudad.bin: ${response.status}`);
-        return response.arrayBuffer();
-      }),
-      this.vehicle.load(`${FOLDER}renault.bin`),
-      ...Object.entries(pictures).map(async ([name, file]) => {
-        const bitmap = await picture(file);
-        if (!this.disposed) this.keepPicture(name as Texture, bitmap);
+      picture(FILES.ground),
+      download(FILES.town).then((file) => file.arrayBuffer()),
+      download(FILES.car).then((file) => this.vehicle.load(file)),
+      ...(["mountains", "clouds", "plants"] as const).map(async (name) => {
+        const bitmap = await picture(FILES[name]);
+        if (!this.disposed) this.keepPicture(name, bitmap);
         bitmap.close();
       }),
     ]);

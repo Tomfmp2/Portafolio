@@ -20,6 +20,7 @@
   width: 100%;
   height: 100%;
   opacity: 0;
+  transition: opacity 0.35s;
 }
 
 .tambor canvas[data-lista] {
@@ -45,11 +46,17 @@
   outline-offset: 0.6rem;
 }
 
-/* Without WebGL the digits are plain text. */
+/* Without WebGL, or until the drums are painted, the digits are plain text. */
 .numero span {
   font-size: min(74svh, 38vw);
   font-weight: 900;
   line-height: 54svh;
+  transition: opacity 0.35s, visibility 0.35s;
+}
+
+.tambor canvas[data-lista] ~ .numero span {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .rotulos,

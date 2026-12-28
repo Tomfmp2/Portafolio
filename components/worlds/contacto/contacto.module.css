@@ -29,6 +29,7 @@ div.escena {
   width: 100%;
   height: 100%;
   opacity: 0;
+  transition: opacity 0.35s;
 }
 
 .arena canvas[data-lista] {
@@ -36,13 +37,26 @@ div.escena {
 }
 
 .palabra {
-  display: grid;
-  place-items: center;
+  position: relative;
   font-family: var(--font-playwrite), cursive;
   font-size: min(15vw, 28svh);
   line-height: 1;
   color: #7d2109;
   user-select: none;
+}
+
+/* Written in ink until there is sand to write it on. It takes no room: the sand is measured from its place. */
+.palabra span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition: opacity 0.35s, visibility 0.35s;
+}
+
+.arena canvas[data-lista] ~ .palabra span {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .pagina {

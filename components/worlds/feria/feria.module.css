@@ -184,7 +184,7 @@
   box-shadow: none;
 }
 
-/* Without WebGL the name is printed on the wall, in the same inks. */
+/* Without WebGL, or until there is light in the room, the name is printed on the wall in the same inks. */
 .escena[data-plana] .sala {
   background: #e3e2df;
 }
@@ -200,30 +200,36 @@
   font-stretch: 100%;
   line-height: 0.8;
   isolation: isolate;
+  transition: opacity 0.4s, visibility 0.4s;
+}
+
+.escena:not([data-plana]) .plano {
+  visibility: hidden;
+  opacity: 0;
 }
 
 /* Each row is as wide as the page: these are its widths in sizes of the letter, for each stretch. */
-.plano > [aria-hidden] {
+.plano > span {
   --letras: 2.8;
   display: flex;
   justify-content: space-between;
   font-size: calc((100vw - 2 * var(--margen)) / var(--letras));
 }
 
-.plano > [aria-hidden]:last-child {
+.plano > span:last-child {
   --letras: 4.15;
 }
 
 @media (min-aspect-ratio: 3/2) {
   .plano { font-stretch: 150%; }
-  .plano > [aria-hidden] { --letras: 4.4; }
-  .plano > [aria-hidden]:last-child { --letras: 6.3; }
+  .plano > span { --letras: 4.4; }
+  .plano > span:last-child { --letras: 6.3; }
 }
 
 @media (max-aspect-ratio: 4/5) {
   .plano { font-stretch: 60%; }
-  .plano > [aria-hidden] { --letras: 1.55; }
-  .plano > [aria-hidden]:last-child { --letras: 2.45; }
+  .plano > span { --letras: 1.55; }
+  .plano > span:last-child { --letras: 2.45; }
 }
 
 .plano > span > span {

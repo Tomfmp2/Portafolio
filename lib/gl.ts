@@ -130,10 +130,3 @@ export function chanceTexture(gl: WebGL2RenderingContext) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   return texture;
 }
-
-/** An image decoded away from the page, ready to become a texture. */
-export async function loadBitmap(src: string, options?: ImageBitmapOptions) {
-  const response = await fetch(src);
-  if (!response.ok) throw new Error(`${src}: ${response.status}`);
-  return createImageBitmap(await response.blob(), options);
-}

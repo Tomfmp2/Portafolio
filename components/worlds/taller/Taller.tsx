@@ -190,14 +190,14 @@ export default function Taller() {
       <span id="taller" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
         <div className={css.placa} data-placa={plate}>
-          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={painted || undefined} />
+          <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={(painted && !flat) || undefined} />
           <h2 id="taller-titulo" className="solo-lector">{taller.title}</h2>
           <div ref={bolts} className={css.tornillos} aria-hidden="true"><span /><span /></div>
 
           <label className={css.invita} htmlFor="taller-placa">{taller.plate}</label>
           <div className={css.letras} data-escribe={caret >= 0 || undefined}>
             <div ref={places} className={css.puestos} data-puestos aria-hidden="true">
-              {Array.from({ length: PLACES }, (_, i) => <span key={i} data-sigue={i === caret || undefined}>{flat && plate[i]}</span>)}
+              {Array.from({ length: PLACES }, (_, i) => <span key={i} data-sigue={i === caret || undefined}><i>{plate[i]}</i></span>)}
             </div>
             <input
               id="taller-placa"
@@ -218,7 +218,7 @@ export default function Taller() {
           </div>
 
           <button ref={line} type="button" className={css.renglon} aria-label={taller.next} data-mano={known.line ? undefined : taller.next} data-mano-alto={ABOVE_LINE} onClick={advance}>
-            {flat && steps[step].line}
+            <span>{steps[step].line}</span>
           </button>
           <p className={css.frase} aria-live="polite">
             <span className="solo-lector">{steps[step].line}. </span>

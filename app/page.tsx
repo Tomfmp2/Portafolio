@@ -2,6 +2,7 @@
 
 import { useFocusTravel } from "@/hooks/use-focus-travel";
 import { useLanguage } from "@/hooks/use-language";
+import { useOpening } from "@/hooks/use-opening";
 import Hand from "@/components/shell/Hand";
 import Header from "@/components/shell/Header";
 import Air from "@/components/worlds/air/Air";
@@ -15,6 +16,7 @@ import Trayectoria from "@/components/worlds/trayectoria/Trayectoria";
 export default function Home() {
   const { t } = useLanguage();
   useFocusTravel();
+  useOpening();
   return (
     <>
       <a href="#contenido" className="saltar">{t.shell.skip}</a>

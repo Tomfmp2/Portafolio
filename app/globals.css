@@ -22,6 +22,17 @@ html {
 }
 
 /*
+ * Until the page is open (lib/calm.ts), it only asks for the letters of the cover and of the world that comes
+ * after it: the rest would make them wait.
+ */
+:root:not([data-abierta]) .mundo {
+  --font-anybody: initial;
+  --font-barlow: initial;
+  --font-overpass: initial;
+  --font-playwrite: initial;
+}
+
+/*
  * The page is scrolled with the rail (components/shell/Rail.tsx), which is part of
  * the design. Boxes that scroll on their own keep a thin bar in their own ink.
  */

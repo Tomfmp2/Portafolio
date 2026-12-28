@@ -9,10 +9,13 @@ import { useLanguage } from "@/hooks/use-language";
 import { REDUCED_MOTION, useMedia } from "@/hooks/use-media";
 import { useNear } from "@/hooks/use-near";
 import { useTravel } from "@/hooks/use-travel";
+import { opened } from "@/lib/calm";
+import { downloadAhead } from "@/lib/download";
 import { everyFrame } from "@/lib/frames";
 import { PACE, paceOf } from "@/lib/pace";
 import { Steady } from "@/lib/steady";
 import { DAWN, Drive, TOWARDS_SUN, closestStop, gapAt, screensOf } from "@/lib/trayectoria/drive";
+import { FILES } from "@/lib/trayectoria/files";
 import { Road } from "@/lib/trayectoria/road";
 import { STOPS, bendAt, headingAt, lengthFor, marksFrom } from "@/lib/trayectoria/route";
 import { Springs } from "@/lib/trayectoria/springs";
@@ -78,8 +81,13 @@ export default function Trayectoria() {
     setLeaving(painted && state.start > 0 && screens > state.start * 0.13);
     setArrived(driven > -0.1);
     setDazzled(driven > DAWN.to + TOWARDS_SUN * DAZZLED);
-    if (flat || still) setStop(STOPS.findIndex((_, i) => screensOf(i) === closestStop(driven)));
+    if (flat || !painted || still) setStop(STOPS.findIndex((_, i) => screensOf(i) === closestStop(driven)));
   });
+
+  // They weigh more than all the rest, so they are on their way long before anybody gets here.
+  useEffect(() => {
+    void opened.then(() => downloadAhead(Object.values(FILES)));
+  }, []);
 
   useEffect(() => {
     const el = canvas.current;
@@ -209,9 +217,9 @@ export default function Trayectoria() {
     <section ref={section} className={`mundo ${css.mundo} ${overpass.variable}`} style={paceOf("trayectoria")} data-mundo="trayectoria" aria-labelledby="trayectoria-titulo" onPointerMove={steer}>
       <span id="trayectoria" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
-        <div className={css.noche} data-lista={painted || undefined}>
+        <div className={css.noche} data-lista={(painted && !flat) || undefined}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} />
-          {flat && stop >= 0 && <p className={css.plano} aria-hidden="true">{[STOPS[stop].year, STOPS[stop].name].map((word) => <span key={word} style={{ "--letras": word.length } as CSSProperties}>{word}</span>)}</p>}
+          {stop >= 0 && <p className={css.plano} aria-hidden="true">{[STOPS[stop].year, STOPS[stop].name].map((word) => <span key={word} style={{ "--letras": word.length } as CSSProperties}>{word}</span>)}</p>}
           <h2 id="trayectoria-titulo" className="solo-lector">{trayectoria.title}</h2>
           <button
             type="button"

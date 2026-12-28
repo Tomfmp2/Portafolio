@@ -1,7 +1,7 @@
 import { Shader, WHOLE_CANVAS } from "@/lib/gl";
 import { MIST, VEIL, VEIL_AT } from "./glsl/air";
 import { HALO, HOLE, LAID, ON_CAR, PLATE, RENAULT, RENAULT_AT } from "./glsl/vehicle";
-import { layOut, loadRenault } from "./renault";
+import { layOut, unpack } from "./renault";
 import { CAR, dropAt, type Approach, type Posture } from "./view";
 
 /** The stage, in pixels, and the canvas pixels for each one of them. */
@@ -76,9 +76,9 @@ export class Vehicle {
     return Boolean(this.mesh);
   }
 
-  async load(url: string) {
+  async load(file: Blob) {
     const { gl } = this;
-    const { vertices, corners, solid, ground } = await loadRenault(url);
+    const { vertices, corners, solid, ground } = await unpack(file);
     if (gl.isContextLost()) return;
     const array = gl.createVertexArray()!;
     gl.bindVertexArray(array);

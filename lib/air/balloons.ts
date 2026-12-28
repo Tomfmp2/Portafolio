@@ -1,10 +1,11 @@
 import { stir } from "@/lib/calm";
+import { Helper } from "@/lib/helper";
 import { Bodies, type Body } from "./bodies";
 import { Burst } from "./burst";
-import type { Answer, Order } from "./inflate.worker";
-import type { InflatedGlyph, Skin } from "./inflate";
+import type { GlyphMask, InflatedGlyph, Skin } from "./inflate";
 import { BalloonRenderer, type Colour, type GlyphBuffers, type LetterLook } from "./renderer";
-import type { Torn } from "./tear";
+import type { Point, Torn } from "./tear";
+import { work, type Answer, type Order } from "./work";
 
 /**
  * Turns the letters of a real heading into balloons. The DOM keeps deciding the
@@ -59,8 +60,8 @@ interface Press {
   dragging: boolean;
   /** Seconds that the skin of this letter can take being pumped. */
   patience: number;
-  /** The pieces it would leave, which are asked for as soon as the air goes in, and the number of that order. */
-  order: number;
+  /** The pieces it would leave, which are asked for as soon as the air goes in. */
+  asked: boolean;
   torn: Torn | null;
 }
 
@@ -85,7 +86,7 @@ export interface BalloonOptions {
   onReport: (report: InflationReport) => void;
 }
 
-const MAX_WORKERS = 3;
+const MAX_HELPERS = 3;
 const PUMP_AFTER = 0.26;
 const PUMP_RATE = 0.075;
 const PUMP_LIMIT = 0.1;
@@ -106,8 +107,7 @@ const LIVELY = { air: 0.1, pixels: 40 };
 export class Balloons {
   readonly bodies = new Bodies();
   private renderer: BalloonRenderer;
-  private workers: Worker[];
-  private pending = new Map<number, (glyph: InflatedGlyph) => void>();
+  private helpers: Helper<Order, Answer>[];
   private glyphs = new Map<string, Promise<Glyph>>();
   private letters: Letter[] = [];
   private requests = 0;
@@ -130,19 +130,8 @@ export class Balloons {
 
   constructor(private canvas: HTMLCanvasElement, private options: BalloonOptions) {
     this.renderer = new BalloonRenderer(canvas);
-    const crew = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency || 2) - 1));
-    this.workers = Array.from({ length: crew }, () => {
-      const worker = new Worker(new URL("./inflate.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }: MessageEvent<Answer>) => {
-        if ("torn" in data) {
-          if (this.press?.order === data.id) this.press.torn = data.torn;
-          return;
-        }
-        this.pending.get(data.id)?.(data.glyph);
-        this.pending.delete(data.id);
-      };
-      return worker;
-    });
+    const crew = Math.max(1, Math.min(MAX_HELPERS, (navigator.hardwareConcurrency || 2) - 1));
+    this.helpers = Array.from({ length: crew }, () => new Helper(new Worker(new URL("./inflate.worker.ts", import.meta.url), { type: "module" }), work));
   }
 
   /** Replaces the text. Letters that were already there travel to their new place. */
@@ -265,7 +254,7 @@ export class Balloons {
     const hit = this.bodies.at(x, y);
     const letter = hit && this.letters.find((one) => one.body === hit.body);
     if (!hit || !letter) return false;
-    this.press = { letter, at: { x, y }, since: performance.now(), dragging: false, patience: BURST.safe - Math.log2(1 - Math.random()) * BURST.half, order: 0, torn: null };
+    this.press = { letter, at: { x, y }, since: performance.now(), dragging: false, patience: BURST.safe - Math.log2(1 - Math.random()) * BURST.half, asked: false, torn: null };
     this.bodies.holds.set(0, { body: hit.body, local: hit.local, target: { x, y } });
     return true;
   }
@@ -301,8 +290,10 @@ export class Balloons {
     this.press = null;
   }
 
-  private send(order: Order, transfer: Transferable[] = []) {
-    this.workers[order.id % this.workers.length].postMessage(order, transfer);
+  private ask(order: { mask: GlyphMask }, transfer: Transferable[]): Promise<{ glyph: InflatedGlyph }>;
+  private ask(order: { skin: Skin; hole: Point }): Promise<{ torn: Torn }>;
+  private ask(order: Order, transfer?: Transferable[]) {
+    return this.helpers[++this.requests % this.helpers.length].ask(order, transfer);
   }
 
   /** Tearing a skin takes longer than a frame, so its pieces are ready before it can burst. */
@@ -310,8 +301,8 @@ export class Balloons {
     const { letter: { body, em, glyph }, at } = press;
     const across = { x: (at.x - body.x) / em, y: (body.y - at.y) / em };
     const hole = { x: across.x * Math.cos(body.angle) - across.y * Math.sin(body.angle), y: across.x * Math.sin(body.angle) + across.y * Math.cos(body.angle) };
-    press.order = ++this.requests;
-    this.send({ id: press.order, skin: glyph.skin, hole });
+    press.asked = true;
+    void this.ask({ skin: glyph.skin, hole }).then(({ torn }) => { press.torn = torn; });
   }
 
   /** The skin of a letter gives way where it was held: it flies off in pieces, and its air pushes the rest. */
@@ -349,7 +340,7 @@ export class Balloons {
 
   dispose() {
     cancelAnimationFrame(this.frame);
-    this.workers.forEach((worker) => worker.terminate());
+    this.helpers.forEach((helper) => helper.dispose());
     this.renderer.dispose();
   }
 
@@ -384,17 +375,13 @@ export class Balloons {
     const pixels = surface.getImageData(0, 0, width, height).data;
     const alpha = new Uint8Array(width * height);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
-    const id = ++this.requests;
-    const mesh = await new Promise<InflatedGlyph>((resolve) => {
-      this.pending.set(id, resolve);
-      this.send({ id, mask: { alpha, width, height, em, step: small ? 4.6 : 4.2 } }, [alpha.buffer]);
-    });
+    const { glyph } = await this.ask({ mask: { alpha, width, height, em, step: small ? 4.6 : 4.2 } }, [alpha.buffer]);
     return {
-      buffers: this.renderer.upload(mesh),
-      skin: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices },
-      discs: mesh.discs,
+      buffers: this.renderer.upload(glyph),
+      skin: { positions: glyph.positions, normals: glyph.normals, indices: glyph.indices },
+      discs: glyph.discs,
       centre: { x: (width / 2 - left) / em, y: (height / 2 - top) / em },
-      triangles: mesh.indices.length / 3,
+      triangles: glyph.indices.length / 3,
     };
   }
 
@@ -514,7 +501,7 @@ export class Balloons {
     const pumped = press && !press.dragging ? (performance.now() - press.since) / 1000 - PUMP_AFTER : 0;
     if (press && pumped > 0) {
       press.letter.puff = Math.min(PUMP_LIMIT, press.letter.puff + PUMP_RATE * dt);
-      if (!press.order) this.weaken(press);
+      if (!press.asked) this.weaken(press);
       if (pumped > press.patience && press.torn) this.pop(press, press.torn);
     }
 
