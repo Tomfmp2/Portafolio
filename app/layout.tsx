@@ -4,10 +4,9 @@ import { Analytics } from '@vercel/analytics/next'
 import { LanguageProvider } from '@/hooks/use-language'
 import './globals.css'
 
-// The quiet voice of the whole site. Its width axis also sets the condensed type of the departures board.
+// The quiet voice of the whole site.
 const text = Archivo({
   subsets: ['latin'],
-  axes: ['wdth'],
   variable: '--font-text',
 })
 
