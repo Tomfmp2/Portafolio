@@ -269,8 +269,10 @@ export default function Ocap() {
                 {turn && <p className={css.respuesta} aria-label={finished ? turn.reply : undefined}>{turn.reply.slice(0, said)}</p>}
                 {finished && <p className={css.fuente}>{turn.person ? ocap.person : turn.source ? fill(ocap.source, { source: turn.source }) : ocap.noSource}</p>}
               </div>
+              {/* Whoever has already asked something knows who they are talking to. */}
+              <label htmlFor="mensaje" className={turn ? "solo-lector" : undefined}>{ocap.label}</label>
               <div className={css.escribir}>
-                <input aria-label={ocap.label} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={ocap.answers[example].ask} maxLength={MAX_MESSAGE} autoComplete="off" enterKeyHint="send" />
+                <input id="mensaje" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={ocap.answers[example].ask} maxLength={MAX_MESSAGE} autoComplete="off" enterKeyHint="send" />
                 <button type="submit" aria-label={ocap.send}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 11.500 12 4.500l7 7" /></svg></button>
               </div>
             </form>
