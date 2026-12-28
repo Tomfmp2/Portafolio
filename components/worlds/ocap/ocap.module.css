@@ -187,7 +187,9 @@
 
     /* The last world comes off the wall like a film: the canvas draws it, and lets it be seen until then. */
     .escena:not([data-plana]) .muro {
-      background: none;
+      animation: descubre step-end backwards;
+      animation-timeline: --mundo;
+      animation-range: contain 0svh contain var(--entrada);
     }
 
     .escena[data-plana] .muro {
@@ -219,4 +221,8 @@
 
 @keyframes sube {
   from { transform: translateY(100svh); }
+}
+
+@keyframes descubre {
+  from { background: none; }
 }
