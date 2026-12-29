@@ -42,7 +42,7 @@ const es = {
     },
   },
   air: {
-    name: [["Tom", "ás"], ["Med", "ina"]],
+    name: ["Tomás", "Medina"],
     about: "Desarrollador full-stack en Bucaramanga, Colombia. Hago la interfaz, la API, la base de datos y el despliegue.",
     label: "Infla otra palabra",
     placeholder: "tu nombre",
@@ -192,7 +192,7 @@ const en: Content = {
     },
   },
   air: {
-    name: [["Tom", "ás"], ["Med", "ina"]],
+    name: ["Tomás", "Medina"],
     about: "Full-stack developer in Bucaramanga, Colombia. I build the interface, the API, the database and the deployment.",
     label: "Inflate another word",
     placeholder: "your name",

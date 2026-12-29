@@ -51,6 +51,8 @@ interface Letter {
   phase: number;
   leaving: boolean;
   escape: number;
+  /** Seconds that it has been away from its place, with nobody keeping it there. */
+  astray: number;
 }
 
 interface Press {
@@ -98,11 +100,16 @@ const PUMP_LIMIT = 0.1;
 const BURST = { safe: 0.9, half: 1.2, missing: 1, push: 6, spin: 3, delay: 0.022 };
 /** What a letter does when it cannot take much more air: how far it shakes, and how fast, for each millisecond. */
 const TREMBLE = { pixels: 1.6, angle: 0.012, pace: 0.11 };
+/** A letter that is further than `far` from its place for `patience` seconds goes through the others until it is `near`, in em. */
+const ASTRAY = { far: 0.3, near: 0.06, patience: 0.9 };
 const DRAG_SLOP = 9;
 const REST_AFTER = 14;
 const COLLISION_FIT = 0.97;
 /** What a letter does each second when it is being inflated, and when it falls or is thrown. */
 const LIVELY = { air: 0.1, pixels: 40 };
+
+/** How much taller than its font a letter is printed: the style sheet decides it, for the screens that are tall. */
+const stretchOf = (span?: HTMLElement) => (span && parseFloat(getComputedStyle(span).getPropertyValue("--estira"))) || 1;
 
 export class Balloons {
   readonly bodies = new Bodies();
@@ -112,6 +119,7 @@ export class Balloons {
   private letters: Letter[] = [];
   private requests = 0;
   private writes = 0;
+  private stretch = 1;
   private frame = 0;
   private last = 0;
   private lastTouched = 0;
@@ -139,18 +147,20 @@ export class Balloons {
     const turn = ++this.writes;
     const start = performance.now();
     const chars = spans.map((span) => span.textContent ?? "");
+    this.stretch = stretchOf(spans[0]);
     const glyphs = await Promise.all(chars.map((char) => this.glyph(char)));
     if (turn !== this.writes) return;
     const spare = this.letters.filter((letter) => !letter.leaving);
     const first = this.letters.length === 0;
     const next = spans.map((span, i) => {
       const { x, y, em } = this.place(span, glyphs[i]);
-      const known = spare.findIndex((letter) => letter.char === chars[i]);
+      const known = spare.findIndex((letter) => letter.glyph === glyphs[i]);
       const letter = known >= 0 ? spare.splice(known, 1)[0] : this.create(chars[i], glyphs[i], x, y, em);
       letter.rest = { x, y };
       letter.goalEm = em;
       letter.phase = i;
       if (known < 0) letter.delay = first ? 0.12 + i * 0.07 : 0.05 + i * 0.05;
+      else letter.astray = ASTRAY.patience;
       return letter;
     });
     spare.forEach((letter) => { letter.leaving = true; letter.air.goal = 0.1; });
@@ -176,6 +186,8 @@ export class Balloons {
     this.height = height;
     this.renderer.resize(width, height, ratio);
     this.bodies.bounds = { left: 0, right: width, top: -height, bottom: floor };
+    // A phone that is turned round wants letters of another shape.
+    if (this.letters.length && stretchOf(spans[0]) !== this.stretch) return void this.write(spans);
     spans.forEach((span, i) => {
       const letter = this.letters[i];
       if (!letter || letter.leaving) return;
@@ -349,15 +361,17 @@ export class Balloons {
   }
 
   private glyph(char: string) {
-    const known = this.glyphs.get(char);
+    const key = `${char}${this.stretch}`;
+    const known = this.glyphs.get(key);
     if (known) return known;
     const made = this.make(char);
-    this.glyphs.set(char, made);
+    this.glyphs.set(key, made);
     return made;
   }
 
   private async make(char: string): Promise<Glyph> {
     const small = this.width < 700;
+    const { stretch } = this;
     const em = small ? 170 : 230;
     const pad = 8;
     const surface = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -365,13 +379,14 @@ export class Balloons {
     surface.font = this.font(em);
     const box = surface.measureText(char);
     const left = Math.ceil(box.actualBoundingBoxLeft) + pad;
-    const top = Math.ceil(box.actualBoundingBoxAscent) + pad;
+    const top = Math.ceil(box.actualBoundingBoxAscent * stretch) + pad;
     const width = Math.max(4, left + Math.ceil(box.actualBoundingBoxRight) + pad);
-    const height = Math.max(4, top + Math.ceil(box.actualBoundingBoxDescent) + pad);
+    const height = Math.max(4, top + Math.ceil(box.actualBoundingBoxDescent * stretch) + pad);
     surface.canvas.width = width;
     surface.canvas.height = height;
     surface.font = this.font(em);
-    surface.fillText(char, left, top);
+    surface.setTransform(1, 0, 0, stretch, left, top);
+    surface.fillText(char, 0, 0);
     const pixels = surface.getImageData(0, 0, width, height).data;
     const alpha = new Uint8Array(width * height);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
@@ -418,7 +433,7 @@ export class Balloons {
       glyph,
       em,
       goalEm: em,
-      body: { x, y, angle: 0, vx: 0, vy: 0, spin: 0, home: { x, y, angle: 0 }, discs, bound, scale: 1, mass: Math.max(1, discs.length / 4), thrust: 0, squeeze: { x: 0, y: 0 } },
+      body: { x, y, angle: 0, vx: 0, vy: 0, spin: 0, home: { x, y, angle: 0 }, discs, bound, scale: 1, mass: Math.max(1, discs.length / 4), thrust: 0, passing: false, squeeze: { x: 0, y: 0 } },
       air: { value: 0, speed: 0, goal: 1 },
       delay: 0,
       puff: 0,
@@ -433,6 +448,7 @@ export class Balloons {
       phase: 0,
       leaving: false,
       escape: 0,
+      astray: 0,
     };
   }
 
@@ -518,6 +534,7 @@ export class Balloons {
       body.home.x = letter.rest.x + Math.sin(time * 0.8 + phase * 1.7) * 3 * sway + Math.sin(phase * 2.4) * lift * 90;
       body.home.y = letter.rest.y + Math.sin(time * 1.1 + phase * 2.3) * 4 * sway - lift * lift * height * 1.3;
       body.home.angle = Math.sin(time * 0.9 + phase * 1.3) * 0.022 * sway + Math.sin(phase * 3.1) * lift * 0.9;
+      this.guide(letter, dt);
       if (letter.leaving) {
         body.y -= dt * height * (0.35 + (phase % 4) * 0.1);
         body.angle += dt * (phase % 2 ? 1.2 : -1.2);
@@ -561,6 +578,16 @@ export class Balloons {
     }
     if (this.letters.some((letter) => letter.leaving && letter.body.y < -letter.em)) this.letters = this.letters.filter((letter) => !letter.leaving || letter.body.y >= -letter.em);
     this.bodies.step(dt);
+  }
+
+  /** A letter that cannot get back to its place, because others are in the way, goes through them. */
+  private guide(letter: Letter, dt: number) {
+    const { body } = letter;
+    const away = Math.hypot(body.home.x - body.x, body.home.y - body.y) / letter.goalEm;
+    const kept = this.bodies.loose || letter.escape > 0 || this.press?.letter === letter;
+    if (kept || away < ASTRAY.near) letter.astray = 0;
+    else if (away > ASTRAY.far) letter.astray += dt;
+    body.passing = letter.astray >= ASTRAY.patience;
   }
 
   /** Em the collision discs were measured at. */

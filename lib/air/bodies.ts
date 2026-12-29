@@ -27,6 +27,8 @@ export interface Body {
   mass: number;
   /** Constant push while a letter flies away losing its air. */
   thrust: number;
+  /** It goes through the others: on its way to its place there may be no room between them. */
+  passing: boolean;
   /** How squeezed it is against its neighbours, for the drawing. */
   squeeze: { x: number; y: number };
 }
@@ -144,6 +146,7 @@ export class Bodies {
   }
 
   private collide(a: Body, b: Body, h: number) {
+    if (a.passing || b.passing) return;
     const reach = a.bound * a.scale + b.bound * b.scale;
     if (Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach) return;
     const ca = Math.cos(a.angle) * a.scale;
