@@ -15,8 +15,10 @@ const WEIGHT = "900";
 const MAX_LETTERS = 14;
 /** A finger that stays this long on a letter is holding it, not scrolling the page. */
 const HOLD_MS = 170;
-/** Widest row of the name, in em, set in two rows and in four. Measured so the first paint is already right. */
-const NAME_FIT = { wide: 4.01, tall: 2.21 };
+/** Width of each row of the name, in em. Measured so the first paint is already right. */
+const NAME_WIDTHS = [3.61, 4.01];
+/** Where a touch screen says what can be done with a letter, as a part of its height: under the name, so it can be read. */
+const HINT_AT = 0.615;
 /** Pixels that are left between the text and the letters that fall on it. */
 const ABOVE_TEXT = 10;
 /** Screens of scroll in which the letters float away: the last one goes when nothing is left of the wall. */
@@ -27,22 +29,14 @@ const PAINTS = ["#c4122f", "#0f7a4f", "#1f45ff", "#ffb800", "#ff8fb8", "#f2f2f2"
 const INK = rgb("#141414");
 const WALL = rgb("#ff5a1f");
 
-/** Splits a text into words, and each word into the pieces a tall screen stacks. */
-function toRows(text: string) {
-  return text.trim().split(/\s+/).slice(0, 3).map((word) => {
-    const letters = [...word];
-    const pieces = letters.length <= 4 ? 1 : Math.ceil(letters.length / 3);
-    const size = Math.ceil(letters.length / pieces);
-    return Array.from({ length: pieces }, (_, i) => letters.slice(i * size, (i + 1) * size).join(""));
-  });
-}
+/** A word is never cut: whole, it can be read at a glance on any screen. */
+const toRows = (text: string) => text.trim().split(/\s+/).slice(0, 3);
 
-function measure(rows: string[][], family: string) {
+function measure(rows: string[], family: string) {
   const pen = document.createElement("canvas").getContext("2d");
-  if (!pen) return NAME_FIT;
+  if (!pen) return rows.map((row) => row.length * 0.75);
   pen.font = `${WEIGHT} 100px ${family}`;
-  const width = (text: string) => pen.measureText(text).width / 100 - text.length * 0.02;
-  return { wide: Math.max(...rows.map((row) => width(row.join("")))), tall: Math.max(...rows.flat().map(width)) };
+  return rows.map((row) => pen.measureText(row).width / 100 - row.length * 0.02);
 }
 
 export default function Air() {
@@ -64,21 +58,22 @@ export default function Air() {
   const [over, setOver] = useState(true);
   const [learnt, setLearnt] = useState(0);
   const [draft, setDraft] = useState("");
-  const [word, setWord] = useState<{ rows: string[][]; fit: typeof NAME_FIT } | null>(null);
+  const [word, setWord] = useState<{ rows: string[]; widths: number[] } | null>(null);
   const [report, setReport] = useState<InflationReport | null>(null);
   const [guest, setGuest] = useState("");
   /** Counts the graphics contexts used so far: a new one is built from scratch when the old is lost. */
   const [take, setTake] = useState(0);
 
-  const rows = (word?.rows ?? air.name).map((row) => row.map((piece) => piece.toUpperCase()));
-  const fit = word?.fit ?? NAME_FIT;
-  const text = rows.flat().join("");
+  const rows = (word?.rows ?? air.name).map((row) => row.toUpperCase());
+  const widths = word?.widths ?? NAME_WIDTHS;
+  const widest = Math.max(...widths);
+  const text = rows.join(" ");
 
   const letters = () => [...(title.current?.querySelectorAll<HTMLElement>("i") ?? [])];
   const write = useCallback((value: string) => {
     const next = toRows(value.toUpperCase().slice(0, MAX_LETTERS));
-    if (!next[0]?.[0] || !title.current) return setWord(null);
-    setWord({ rows: next, fit: measure(next, getComputedStyle(title.current).fontFamily) });
+    if (!next[0] || !title.current) return setWord(null);
+    setWord({ rows: next, widths: measure(next, getComputedStyle(title.current).fontFamily) });
   }, []);
 
   useEffect(() => {
@@ -134,7 +129,7 @@ export default function Air() {
   // New letters are printed by React first, so the balloons read their place from the layout.
   useLayoutEffect(() => {
     void toy.current?.write(letters());
-  }, [text, fit.wide]);
+  }, [text, widest]);
 
   // A link made for someone (?para=Name) greets them before introducing its author.
   useEffect(() => {
@@ -204,7 +199,7 @@ export default function Air() {
     setLoose(!loose);
   };
 
-  const size = { "--ancho": fit.wide, "--filas": rows.length, "--ancho-alto": fit.tall, "--filas-alto": rows.flat().length } as CSSProperties;
+  const size = { "--ancho": widest, "--filas": rows.length } as CSSProperties;
 
   return (
     <section ref={section} className={`mundo ${css.mundo}`} style={paceOf("aire")} data-mundo="aire" aria-labelledby="nombre">
@@ -222,12 +217,8 @@ export default function Air() {
           <span className="solo-lector">Tomás Medina</span>
           <span ref={title} aria-hidden="true">
             {rows.map((row, r) => (
-              <span key={r} className={css.fila}>
-                {row.map((piece, p) => (
-                  <span key={p} className={css.trozo}>
-                    {[...piece].map((letter, i) => <i key={i}>{letter}</i>)}
-                  </span>
-                ))}
+              <span key={r} className={css.fila} style={{ "--ancho-fila": widths[r] } as CSSProperties}>
+                {[...row].map((letter, i) => <i key={i}>{letter}</i>)}
               </span>
             ))}
           </span>
@@ -240,6 +231,7 @@ export default function Air() {
           data-inflado={inflated || undefined}
           data-letra={over || undefined}
           data-mano={inflated && over && !still ? air.hand[learnt] : undefined}
+          data-mano-alto={HINT_AT}
           aria-hidden="true"
           onPointerDown={(event) => {
             if (!toy.current?.grab(...at(event))) return;

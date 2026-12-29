@@ -190,24 +190,18 @@
   }
 }
 
-/* A tall screen stacks the pieces of each word: the letters stay as big as the screen allows. */
+/* On a tall screen every word is as wide as the page, and the letters are taller: --estira is also what the balloons are cut to. */
 @media (max-width: 700px) and (orientation: portrait) {
   .nombre {
-    --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho-alto)), calc(min(63svh, 100svh - 17.6rem) / (var(--filas-alto) * 0.83 + 0.12)));
+    --estira: 1.75;
+    --alto: calc(min(63svh, 100svh - 17.6rem) / (var(--filas) * 0.83 + 0.12) / var(--estira));
     inset: 4rem var(--margen) 13rem;
     line-height: 0.83;
-  }
-
-  .trozo {
-    display: block;
+    transform: scaleY(var(--estira));
   }
 
   .fila {
-    text-align: left;
-  }
-
-  .fila .trozo:nth-child(even) {
-    text-align: right;
+    font-size: min(calc((100vw - 2 * var(--margen)) / var(--ancho-fila)), var(--alto));
   }
 
   .pie {
@@ -228,6 +222,13 @@
   .bomba label {
     margin-bottom: 0;
     font-size: 0.86rem;
+  }
+}
+
+/* The longest phones have room for letters that are taller still. */
+@media (max-width: 700px) and (max-aspect-ratio: 11/20) {
+  .nombre {
+    --estira: 2.05;
   }
 }
 
