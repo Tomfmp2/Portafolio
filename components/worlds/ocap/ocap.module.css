@@ -41,7 +41,7 @@
 /* The concrete takes the place of the printed word. */
 .plano {
   position: absolute;
-  inset: 12svh 0 auto;
+  inset: 12dvh 0 auto;
   margin: 0;
   font-size: 34vw;
   font-weight: 700;
@@ -60,7 +60,7 @@
   --enlace: 13rem;
   position: absolute;
   right: calc(var(--margen) + var(--enlace));
-  bottom: calc(5.5svh + var(--barras));
+  bottom: calc(5.5dvh + var(--barras));
   left: var(--margen);
   display: grid;
   /* A field is as wide as its letters want: they have no say in the column. */
@@ -70,6 +70,7 @@
   font-size: clamp(1.35rem, 2.7vw, 2.9rem);
   line-height: 1.12;
   letter-spacing: -0.025em;
+  transition: bottom var(--acomoda);
 }
 
 .frase {
@@ -158,22 +159,23 @@
 .codigo {
   position: absolute;
   right: var(--margen);
-  bottom: calc(5.5svh + var(--barras));
+  bottom: calc(5.5dvh + var(--barras));
   color: inherit;
   font-size: 0.95rem;
   text-underline-offset: 0.25em;
+  transition: bottom var(--acomoda);
 }
 
 @media (max-width: 700px) {
   .pie {
     --enlace: 0rem;
-    bottom: calc(8.5svh + var(--barras));
+    bottom: calc(8.5dvh + var(--barras));
     font-size: 1.4rem;
   }
 
   .codigo {
     right: auto;
-    bottom: calc(2.6svh + var(--barras));
+    bottom: calc(2.6dvh + var(--barras));
     left: var(--margen);
     font-size: 0.9rem;
   }

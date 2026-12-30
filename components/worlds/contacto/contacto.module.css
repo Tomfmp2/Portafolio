@@ -16,7 +16,7 @@ div.escena {
   grid-template-rows: minmax(var(--palabra), 1fr) auto;
   min-height: var(--alto-escena);
   --palabra: 7rem;
-  padding: 4.2rem var(--margen) calc(2.2rem + var(--barras));
+  padding: 4.2rem var(--margen) 2.2rem;
   background: var(--naranja);
   isolation: isolate;
   touch-action: pan-y;
@@ -39,7 +39,7 @@ div.escena {
 .palabra {
   position: relative;
   font-family: var(--font-playwrite), cursive;
-  font-size: min(15vw, 28svh);
+  font-size: min(15vw, 28lvh);
   line-height: 1;
   color: #7d2109;
   user-select: none;
@@ -187,7 +187,7 @@ div.escena {
 
 @media (max-aspect-ratio: 1/1) {
   .arena {
-    padding: 3.8rem var(--margen) calc(1.2rem + var(--barras));
+    padding: 3.8rem var(--margen) 1.2rem;
   }
 
   .pagina {
@@ -220,7 +220,7 @@ div.escena {
 /* A phone lying down. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .arena {
-    --palabra: 42svh;
+    --palabra: 42lvh;
     row-gap: 1.2rem;
     padding-top: 3.4rem;
   }

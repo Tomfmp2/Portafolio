@@ -88,7 +88,7 @@
 
 .pie {
   position: absolute;
-  bottom: calc(5.5svh + var(--barras));
+  bottom: calc(5.5dvh + var(--barras));
   left: var(--margen);
   display: grid;
   align-items: end;
@@ -98,6 +98,7 @@
   line-height: 1.13;
   letter-spacing: -0.015em;
   pointer-events: none;
+  transition: bottom var(--acomoda);
 }
 
 .pie p {
@@ -116,11 +117,12 @@
 .accion {
   position: absolute;
   right: var(--margen);
-  bottom: calc(5.5svh + var(--barras));
+  bottom: calc(5.5dvh + var(--barras));
   display: grid;
   justify-items: end;
   align-items: end;
   pointer-events: none;
+  transition: bottom var(--acomoda);
 }
 
 .pie > div,
@@ -191,10 +193,10 @@
 
 .plano {
   position: absolute;
-  inset: 11svh var(--margen) calc(24svh + var(--barras));
+  inset: 11dvh var(--margen) calc(24dvh + var(--barras));
   display: grid;
   align-content: center;
-  gap: 2.5svh;
+  gap: 2.5dvh;
   margin: 0;
   font-weight: 900;
   font-stretch: 100%;
@@ -255,14 +257,14 @@
 
   .pie {
     right: var(--margen);
-    bottom: calc(3.4svh + 4.6rem + var(--barras));
+    bottom: calc(3.4dvh + 4.6rem + var(--barras));
     width: auto;
     font-size: clamp(1.2rem, 5.6vw, 1.7rem);
   }
 
   .accion {
     right: auto;
-    bottom: calc(3.4svh + var(--barras));
+    bottom: calc(3.4dvh + var(--barras));
     left: var(--margen);
     justify-items: start;
   }
@@ -277,7 +279,7 @@
 
   .pie {
     right: auto;
-    bottom: calc(4svh + var(--barras));
+    bottom: calc(4dvh + var(--barras));
     width: 62vw;
     font-size: 1.1rem;
   }
@@ -289,7 +291,7 @@
 
   .accion {
     right: var(--margen);
-    bottom: calc(4svh + var(--barras));
+    bottom: calc(4dvh + var(--barras));
     left: auto;
   }
 

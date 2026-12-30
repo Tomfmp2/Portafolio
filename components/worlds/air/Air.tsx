@@ -114,11 +114,15 @@ export default function Air() {
     const observer = new ResizeObserver(fitScreen);
     observer.observe(box);
     observer.observe(ground);
+    // The name and the text make room for the bars of a phone.
+    observer.observe(heading.parentElement!);
+    ground.addEventListener("transitionend", fitScreen);
     surface.addEventListener("webglcontextlost", lost);
     surface.addEventListener("webglcontextrestored", restored);
     return () => {
       alive = false;
       observer.disconnect();
+      ground.removeEventListener("transitionend", fitScreen);
       surface.removeEventListener("webglcontextlost", lost);
       surface.removeEventListener("webglcontextrestored", restored);
       toy.current = null;

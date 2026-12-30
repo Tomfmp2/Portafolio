@@ -138,7 +138,8 @@ export default function Taller() {
       metal = Plate.create(el, family, LINES, press.marks);
       if (!metal) return setFlat(true);
       metal.onCut = (mark) => { scene.current.stale ||= press.marks.includes(mark); };
-      watcher.observe(box);
+      // The letters change when the bars of a phone come and go.
+      for (const part of [box, places.current!, line.current!]) watcher.observe(part);
       stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {

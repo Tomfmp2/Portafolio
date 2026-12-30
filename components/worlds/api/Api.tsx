@@ -177,13 +177,19 @@ export default function Api() {
     let stop = () => {};
     let last = 0;
     let to = { left: 0, top: 0, width: 1, height: 1 };
+    let painted = "";
 
     const place = () => {
       const { clientWidth: width, clientHeight: height } = box;
       const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = button;
       const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height)));
       const family = getComputedStyle(box).getPropertyValue("--font-anybody").split(",")[0];
-      drums.resize(width, height, ratio, { left, top, width: offsetWidth, height: offsetHeight }, family, getComputedStyle(labels.current!).display === "grid");
+      const digits = { left, top, width: offsetWidth, height: offsetHeight };
+      const whole = getComputedStyle(labels.current!).display === "grid";
+      const sheet = `${width} ${height} ${ratio} ${offsetWidth} ${whole}`;
+      if (sheet === painted) drums.move(digits);
+      else drums.resize(width, height, ratio, digits, family, whole);
+      painted = sheet;
       reels.forEach((reel) => { reel.below = drums.below; });
       to = placesOf(section.current?.nextElementSibling) ?? { left, top, width: offsetWidth, height: offsetHeight };
       scene.current.stale = true;
@@ -216,6 +222,7 @@ export default function Api() {
     document.fonts.load(`900 100px ${family}`, "0123456789").catch(() => undefined).then(() => {
       if (cancelled) return;
       watcher.observe(box);
+      watcher.observe(button);
       stop = everyFrame(draw, () => setFlat(true));
     });
     return () => {

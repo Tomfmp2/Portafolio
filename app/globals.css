@@ -6,9 +6,17 @@
   --naranja: #ff5a1f;
   --margen: clamp(1.1rem, 3.4vw, 3.25rem);
   --suave: cubic-bezier(0.22, 1, 0.36, 1);
-  /* What the bars of a phone take from the screen until they go away with the scroll. On a computer, nothing. */
-  --barras: calc(100lvh - 100svh);
+  /* What the bars of a phone are taking from the screen now: nothing once the scroll has hidden them. On a computer, always nothing. */
+  --barras: calc(100lvh - 100dvh);
+  /* How everything makes room for them, and takes it back. */
+  --acomoda: 0.35s var(--suave);
   --alto-escena: 100lvh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --acomoda: 0s;
+  }
 }
 
 /* Firefox leaves a line of a pixel uncovered over what is pinned between two of them, so there the stages start one higher. */
@@ -120,8 +128,8 @@ summary {
  * get the same worlds one below the other.
  *
  * A stage is as tall as the screen without the bars of the browser: any shorter, and when they go
- * away the background of the page is seen under it. What has to be read or pressed stays --barras
- * over its end, where they never cover it.
+ * away the background of the page is seen under it. What it holds fills the part that can be seen:
+ * its heights are in dvh, and its end is --barras over the one of the stage.
  */
 .mundo {
   position: relative;
@@ -135,13 +143,15 @@ summary {
   overflow: clip;
 }
 
-/* Where the links to a world go. It is also how lib/screen.ts measures the screen: with its border, all of it. */
+/* Where the links to a world go. It is also how lib/screen.ts measures the screen: with its border, all of it, and without it, what the bars leave. */
 .ancla {
   position: absolute;
   top: 0;
   box-sizing: border-box;
   height: 100lvh;
-  border-bottom: var(--barras) solid transparent;
+  border: solid transparent;
+  border-width: 0 0 var(--barras) calc(100lvh - 100svh);
+  pointer-events: none;
 }
 
 @supports (animation-timeline: view()) {

@@ -12,6 +12,7 @@
   position: absolute;
   inset: 0;
   overflow: clip;
+  transition: padding var(--acomoda);
 }
 
 .tambor canvas {
@@ -29,17 +30,18 @@
 
 .numero {
   position: absolute;
-  top: 11.5svh;
+  top: 11.5dvh;
   right: var(--margen);
   left: var(--margen);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  height: 54svh;
+  height: 54dvh;
   padding: 0;
   border: 0;
   background: none;
   touch-action: pan-y;
   user-select: none;
+  transition: top var(--acomoda), height var(--acomoda);
 }
 
 .numero:focus-visible {
@@ -48,9 +50,9 @@
 
 /* Without WebGL, or until the drums are painted, the digits are plain text. */
 .numero span {
-  font-size: min(74svh, 38vw);
+  font-size: min(74dvh, 38vw);
   font-weight: 900;
-  line-height: 54svh;
+  line-height: 54dvh;
   transition: opacity 0.35s, visibility 0.35s;
 }
 
@@ -70,7 +72,7 @@
 
 .rotulos,
 .otras {
-  transition: opacity 0.3s;
+  transition: opacity 0.3s, top var(--acomoda), bottom var(--acomoda);
 }
 
 /* The digits are now the ones of the next plate, and there is nothing more to say. */
@@ -80,7 +82,7 @@
 }
 
 .rotulos {
-  top: 70.5svh;
+  top: 70.5dvh;
   font-size: clamp(1.1rem, 1.9vw, 2.2rem);
   font-weight: 700;
   line-height: 1.16;
@@ -95,7 +97,7 @@
 }
 
 .otras {
-  bottom: calc(5.5svh + var(--barras));
+  bottom: calc(5.5dvh + var(--barras));
   font-size: 1.05rem;
   font-weight: 600;
 }
@@ -120,12 +122,12 @@
 
 @media (max-width: 820px) {
   .numero {
-    top: 10.5svh;
-    height: 45svh;
+    top: 10.5dvh;
+    height: 45dvh;
   }
 
   .rotulos {
-    top: 61svh;
+    top: 61dvh;
     display: block;
     font-size: clamp(1.15rem, 5.75vw, 1.32rem);
   }
@@ -141,7 +143,7 @@
   }
 
   .otras {
-    bottom: calc(3.4svh + var(--barras));
+    bottom: calc(3.4dvh + var(--barras));
     display: flex;
     flex-wrap: wrap;
     gap: 0 1.1rem;
@@ -156,15 +158,15 @@
 /* On a phone that is held upright the links go after the answer, however many lines it takes, and on a short one the digits leave them room. */
 @media (max-width: 820px) and (max-aspect-ratio: 1/1) {
   .tambor {
-    --respuesta: min(61svh, 100svh - 14.5rem);
+    --respuesta: min(61dvh, 100dvh - 14.5rem);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: var(--respuesta) var(--margen) calc(3.4svh + var(--barras));
+    padding: var(--respuesta) var(--margen) calc(3.4dvh + var(--barras));
   }
 
   .numero {
-    height: calc(var(--respuesta) - 16svh);
+    height: calc(var(--respuesta) - 16dvh);
   }
 
   .rotulos,
@@ -177,12 +179,12 @@
 /* A phone lying down. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .numero {
-    top: 17svh;
-    height: 42svh;
+    top: 17dvh;
+    height: 42dvh;
   }
 
   .rotulos {
-    top: 65svh;
+    top: 65dvh;
     display: grid;
     font-size: 0.92rem;
   }
@@ -195,7 +197,7 @@
   }
 
   .otras {
-    bottom: calc(1.5svh + var(--barras));
+    bottom: calc(1.5dvh + var(--barras));
     font-size: 0.85rem;
   }
 }

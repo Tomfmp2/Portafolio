@@ -8,9 +8,9 @@
 }
 
 .nombre {
-  --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho)), calc(66svh / (var(--filas) * 0.85 + 0.1)));
+  --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho)), calc(66dvh / (var(--filas) * 0.85 + 0.1)));
   position: absolute;
-  inset: 4.6rem var(--margen) calc(clamp(9rem, 21svh, 12rem) + var(--barras));
+  inset: 4.6rem var(--margen) calc(clamp(9rem, 21dvh, 12rem) + var(--barras));
   display: grid;
   align-content: center;
   margin: 0;
@@ -60,12 +60,13 @@
 
 .pie {
   position: absolute;
-  inset: auto var(--margen) calc(clamp(1.1rem, 3.6svh, 2.4rem) + var(--barras));
+  inset: auto var(--margen) calc(clamp(1.1rem, 3.6dvh, 2.4rem) + var(--barras));
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr);
   gap: clamp(1rem, 3vw, 3.5rem);
   align-items: end;
   pointer-events: none;
+  transition: bottom var(--acomoda);
 }
 
 .pie > * > * {
@@ -194,7 +195,7 @@
 @media (max-width: 700px) and (orientation: portrait) {
   .nombre {
     --estira: 1.75;
-    --alto: calc(min(63svh, 100svh - 17.6rem) / (var(--filas) * 0.83 + 0.12) / var(--estira));
+    --alto: calc(min(63dvh, 100dvh - 17.6rem) / (var(--filas) * 0.83 + 0.12) / var(--estira));
     inset: 4rem var(--margen) calc(13rem + var(--barras));
     line-height: 0.83;
     transform: scaleY(var(--estira));
@@ -235,7 +236,7 @@
 /* A phone lying down. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .nombre {
-    --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho)), calc((100svh - 9.2rem) / (var(--filas) * 0.85 + 0.12)));
+    --em: min(calc((100vw - 2 * var(--margen)) / var(--ancho)), calc((100dvh - 9.2rem) / (var(--filas) * 0.85 + 0.12)));
     inset: 3.7rem var(--margen) calc(5.5rem + var(--barras));
   }
 

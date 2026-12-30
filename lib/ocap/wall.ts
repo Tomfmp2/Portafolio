@@ -6,7 +6,7 @@ import { ORB } from "./evening";
  * A wall of cast concrete with a word standing out of it, lit in real time:
  * every frame walks its relief to find what is in shadow.
  *
- * Lengths are fractions of the height of what is always in sight of the stage; y grows downwards.
+ * Lengths are fractions of the height of the stage; y grows downwards.
  */
 
 export interface Light {
@@ -33,7 +33,6 @@ const CURL = { from: 0.05, to: 0.12 };
 const LIGHT = `#version 300 es
 precision highp float;
 uniform vec2 u_size;
-uniform float u_unit;
 uniform sampler2D u_relief;
 uniform sampler2D u_slope;
 uniform vec3 u_sun;
@@ -49,7 +48,7 @@ const float DEPTH = ${DEPTH.toFixed(4)};
 const vec3 RED = vec3(1.0, 0.044, 0.107), ORANGE = vec3(1.0, 0.195, 0.010), AMBER = vec3(1.0, 0.584, 0.074), PINK = vec3(1.0, 0.275, 0.440);
 
 ${STANDING}
-vec4 relief(vec2 p) { return textureLod(u_relief, vec2(0.0, 1.0) + vec2(p.x, -p.y) * u_unit / u_size, 0.0); }
+vec4 relief(vec2 p) { return textureLod(u_relief, vec2(p.x * u_size.y / u_size.x, 1.0 - p.y), 0.0); }
 /** Height without the letters. */
 float grain(vec4 wall) { return wall.r - standing(wall.a) * DEPTH; }
 
@@ -91,7 +90,7 @@ float lit(vec2 p, vec4 wall, vec2 run, float size) {
 
 void main() {
   vec2 uv = gl_FragCoord.xy / u_size;
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_unit;
+  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
   vec4 wall = texelFetch(u_relief, ivec2(gl_FragCoord.xy), 0);
   // The sides of the letters go down with them.
   float top = standing(wall.a), side = min(12.0 * top * (1.0 - top), 1.0);
@@ -158,7 +157,7 @@ const vec3 BACK = vec3(0.88, 0.056, 0.005), SUN = vec3(-0.47, -0.55, 0.69);
 
 /** How far out of the film a point is. It ends past the corner of the stage: enough for its tip to be seen as soon as it comes off. */
 float outside(vec2 p) {
-  vec2 d = p - u_size / u_unit - 0.20;
+  vec2 d = p - vec2(u_size.x / u_size.y, 1.0) - 0.20;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
@@ -172,9 +171,9 @@ vec3 film(vec3 n, float lift) {
 }
 
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_unit;
-  vec2 way = u_fold.xy, from = p - u_size / u_unit;
-  float curl = u_fold.w, pixel = 1.0 / u_unit;
+  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
+  vec2 way = u_fold.xy, from = p - vec2(u_size.x / u_size.y, 1.0);
+  float curl = u_fold.w, pixel = 1.0 / u_size.y;
   // Something so light never folds along a straight line.
   float along = dot(from, vec2(-way.y, way.x));
   float ahead = dot(from, way) - u_fold.z - 0.022 * sin(along * 3.7 + u_fold.z * 4.0) - 0.008 * sin(along * 11.0 - u_fold.z * 9.0);
@@ -231,11 +230,11 @@ export class Wall {
   }
 
   /**
-   * Starts to cast a wall of this size, with so many pixels in each `unit`. `draw` paints the word in black on the canvas it is given.
+   * Starts to cast a wall of this size, as `Concrete.cast` does.
    * Meanwhile the last wall that was lit is still on the canvas.
    */
-  cast(width: number, height: number, unit: number, draw: (pen: CanvasRenderingContext2D, width: number, height: number) => void) {
-    this.concrete.cast({ width, height }, unit, draw);
+  cast(width: number, height: number, seen: number, draw: (pen: CanvasRenderingContext2D, width: number, height: number) => void) {
+    this.concrete.cast({ width, height }, seen, draw);
   }
 
   dispose() {
@@ -250,7 +249,7 @@ export class Wall {
 
   /** Lights the wall. While it is under the film, what is seen is up to `peel`. */
   light({ sun, sunColour, sky, orb, seconds, detail, rise }: Light, covered: boolean) {
-    const { gl, lightShader: shader, concrete: { size, unit, relief, slope } } = this;
+    const { gl, lightShader: shader, concrete: { size, relief, slope } } = this;
     const { width, height } = size;
     if (gl.canvas.width !== width || gl.canvas.height !== height) Object.assign(gl.canvas, { width, height });
     if (covered) this.keepLit(size);
@@ -260,7 +259,6 @@ export class Wall {
     bind(gl, shader, "u_relief", relief, 0);
     bind(gl, shader, "u_slope", slope, 1);
     gl.uniform2f(shader.at("u_size"), width, height);
-    gl.uniform1f(shader.at("u_unit"), unit);
     gl.uniform3fv(shader.at("u_sun"), sun);
     gl.uniform3fv(shader.at("u_sunColour"), sunColour);
     gl.uniform3fv(shader.at("u_sky"), sky);
@@ -273,17 +271,16 @@ export class Wall {
 
   /** Draws the last light with part of the film still on the wall: from 0, all of it, to 1. */
   peel(progress: number) {
-    const { gl, filmShader: shader, concrete: { size: { width, height }, unit, chance } } = this;
-    const corner = { x: width / unit, y: height / unit }, lean = Math.atan(corner.x * LEAN);
+    const { gl, filmShader: shader, concrete: { size: { width, height }, chance } } = this;
+    const aspect = width / height, lean = Math.atan(aspect * LEAN);
     const curl = CURL.from + (CURL.to - CURL.from) * progress;
-    const end = corner.x * Math.sin(lean) + corner.y * Math.cos(lean) + curl * 1.4;
+    const end = aspect * Math.sin(lean) + Math.cos(lean) + curl * 1.4;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     shader.use();
     bind(gl, shader, "u_lit", this.lit, 0);
     bind(gl, shader, "u_chance", chance, 1);
     gl.uniform2f(shader.at("u_size"), width, height);
-    gl.uniform1f(shader.at("u_unit"), unit);
     gl.uniform4f(shader.at("u_fold"), -Math.sin(lean), -Math.cos(lean), -curl * 1.4 + (end + curl * 1.4) * progress ** 1.12, curl);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

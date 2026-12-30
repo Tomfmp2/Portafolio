@@ -15,8 +15,8 @@ const PARTING = { from: 0.5, to: 0.98 };
 export const LAMP = { up: 1.12, away: 3.4 };
 /** The orb lights as if it were this far from the wall, although it is seen next to it. */
 const ORB_AWAY = 0.66;
-/** How far under the stage they go before they are rockets. */
-const UNDER = 0.25;
+/** Where they go before they are rockets. */
+const BELOW = -1.25;
 
 /** Red, green and blue of each lamp. Together they are white. */
 const WHITE = [2.3, 0.1, 0.05, 0.07, 1.98, 0.12, 0.04, 0.14, 2.1];
@@ -67,18 +67,20 @@ export class Lamps {
   /** From 0 to 1, how bright the wall is. */
   bright = 0;
 
+  /** How high they hang: see `Show.press`. */
+  up = LAMP.up;
+
   private readonly power = new Float32Array(LAMPS);
   private readonly lit = [false, false, false];
   /** When the last one was lit. */
   private struck = -Infinity;
   private gap = 0.5;
-  private bottom = -1;
   private orb = { y: 0, radius: 0.184 };
   private seen = { spots: [] as readonly { x: number; y: number }[], size: 0.03 };
 
-  /** `bottom` is where the stage ends, `orb` the light that the last world leaves waiting, and `seen` where the lamps hang and how big they are. */
-  fit(gap: number, bottom: number, orb: { y: number; radius: number }, seen: { spots: readonly { x: number; y: number }[]; size: number }) {
-    Object.assign(this, { gap, bottom, orb, seen });
+  /** `orb` is the light that the last world leaves waiting, and `seen` where the lamps hang and how big they are. */
+  fit(gap: number, orb: { y: number; radius: number }, seen: { spots: readonly { x: number; y: number }[]; size: number }) {
+    Object.assign(this, { gap, orb, seen });
   }
 
   /** What a lamp should give in this moment, from 0 to 1. */
@@ -143,7 +145,7 @@ export class Lamps {
     const around = lamp * 2.1 + screens * 1.4;
     const x = Math.cos(around) * orb.radius * 0.4, y = orb.y + Math.sin(around) * orb.radius * 0.4;
     places[at] = mix(x, (lamp - 1) * this.gap, parted);
-    places[at + 1] = mix(y, LAMP.up, parted);
+    places[at + 1] = mix(y, this.up, parted);
     places[at + 2] = mix(ORB_AWAY, LAMP.away, parted ** 1.7);
 
     // The orb goes out as it comes apart, and they start from the dark.
@@ -157,6 +159,6 @@ export class Lamps {
     const spot = seen.spots[lamp] ?? { x: 0, y: 1 };
     const fallen = scene === "sky" ? ease(clamp(k * 1.7)) : before === "sky" ? 1 - ease(clamp(k * 2 - 0.5)) : 0;
     const size = mix(orb.radius * 0.86, seen.size, clamp(parted * 1.9)) * (scene === "answer" ? 1 - ease(clamp(k * 2.4 - 1.3)) : 1);
-    bulbs.set([mix(x, spot.x, parted), mix(mix(y, spot.y, parted), this.bottom - UNDER, fallen), size, Math.max(power[lamp], ember)], lamp * 4);
+    bulbs.set([mix(x, spot.x, parted), mix(mix(y, spot.y, parted), BELOW, fallen), size, Math.max(power[lamp], ember)], lamp * 4);
   }
 }

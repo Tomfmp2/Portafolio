@@ -14,8 +14,7 @@ const PATIENCE = 2.6;
 const TRAIL = 6;
 /** How far from the wall it goes up and bursts. */
 const AWAY = { up: 0.3, burst: 0.62 };
-/** How far under the stage they are launched from. */
-const UNDER = 0.35;
+const FLOOR = -1.35;
 
 /** Each rocket takes the next one. */
 const COLOURS = [[3, 0.5, 0.07], [2.7, 0.14, 1.05], [0.16, 1.5, 2.6], [2.8, 1.5, 0.22], [0.3, 2.3, 0.5], [1.1, 0.35, 3]];
@@ -34,8 +33,6 @@ interface Rocket {
 
 export class Fireworks {
   aspect = 1.6;
-  /** Where the stage ends. */
-  bottom = -1;
   /** Colour of what each rocket throws. */
   readonly colours = new Float32Array(LAMPS * 3);
   private readonly rockets: Rocket[] = Array.from({ length: LAMPS }, () => ({ at: -1e9, x: 0, y: 0.4, colour: COLOURS[0], twist: 0 }));
@@ -83,8 +80,8 @@ export class Fireworks {
   /** Where the rocket is after so many seconds: it slows down as it gets there. */
   private climb({ x, y, twist }: Rocket, seconds: number) {
     const k = clamp(seconds / RISE), gone = 1 - (1 - k) ** 2;
-    const from = x * 0.82, floor = this.bottom - UNDER;
-    return { x: from + (x - from) * gone + Math.sin(seconds * 19 + twist) * 0.008 * (1 - k), y: floor + (y - floor) * gone };
+    const from = x * 0.82;
+    return { x: from + (x - from) * gone + Math.sin(seconds * 19 + twist) * 0.008 * (1 - k), y: FLOOR + (y - FLOOR) * gone };
   }
 
   put(spots: Float32Array, glow: Float32Array, now: number) {
@@ -102,7 +99,7 @@ export class Fireworks {
         if (seconds < 0 || burst > FALL || burst < 0) {
           // Behind the rocket, closer and closer until all of them are where it bursts.
           const behind = ((j * 0.618) % 1) * 0.3 * (1 - clamp(seconds / RISE) ** 3);
-          const spot = burst > FALL || seconds < 0 ? { x, y: this.bottom - UNDER } : this.climb(rocket, seconds - behind);
+          const spot = burst > FALL || seconds < 0 ? { x, y: FLOOR } : this.climb(rocket, seconds - behind);
           spots[to] = spot.x + wx * behind * 0.06;
           spots[to + 1] = spot.y + wy * behind * 0.05;
           spots[to + 2] = AWAY.up + (AWAY.burst - AWAY.up) * clamp(seconds / RISE) + wz * behind * 0.06;

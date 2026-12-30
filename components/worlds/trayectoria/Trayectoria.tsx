@@ -40,6 +40,8 @@ const FREED = 0.3;
 const IDLE = { lasts: 25_000, every: 32 };
 /** Part of the height of what is always in sight at which the road has nothing written on it. */
 const EMPTY_ROAD = 0.91;
+/** How fast the driver gets used to the bars of a phone, per second. */
+const SETTLE = 9;
 /** Part of the way to the sun after which the sky is so light that the header has to be dark. */
 const DAZZLED = 0.21;
 
@@ -109,14 +111,14 @@ export default function Trayectoria() {
     let drawn = 0;
     let cancelled = false;
     let size: Stage | null = null;
-    let clear = 1;
+    let clear = 0;
     let first = true;
     let stamped = "";
 
     const place = () => {
       const { clientWidth: width, clientHeight: height } = box;
       size = { width, height, ratio: Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height))) };
-      clear = screenOf(world).clear;
+      clear ||= screenOf(world).clear;
       scene.current.stale = true;
     };
 
@@ -126,6 +128,8 @@ export default function Trayectoria() {
       const state = scene.current;
       if (!road?.ready || !size || (!state.visible && !state.stale)) return;
       const { width, height } = size;
+      const covered = clear - screenOf(world).clear;
+      clear -= still || Math.abs(covered) < 0.5 ? covered : covered * (1 - Math.exp(-seconds * SETTLE));
       const driver = driverView(width, clear);
       if (first || still) {
         drive.settle();
@@ -135,7 +139,7 @@ export default function Trayectoria() {
       const travelled = drive.metres(driver.near);
       const bend = bendAt(travelled, driver.near);
       const riding = !still && springs.ride(seconds, { advanced: drive.advanced, travelled, bend, near: driver.near });
-      const busy = moving || riding;
+      const busy = moving || riding || covered !== 0;
       if (busy) {
         state.awake = now;
         // Frames only follow each other while there is something to draw in all of them.

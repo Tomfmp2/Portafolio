@@ -13,7 +13,7 @@ import { everyFrame } from "@/lib/frames";
 import { ORB, evening, orbRadius, sunAt } from "@/lib/ocap/evening";
 import { Wall } from "@/lib/ocap/wall";
 import { PACE, paceOf } from "@/lib/pace";
-import { screenOf } from "@/lib/screen";
+import { seenIn } from "@/lib/screen";
 import { fill } from "@/lib/text";
 import css from "./ocap.module.css";
 
@@ -62,7 +62,7 @@ function hourAt(screens: number) {
   return before + ((after - before) * (screens - from)) / (to - from);
 }
 
-/** Paints the word as large as it fits between the header and the text: in one row, or in two on a tall screen. */
+/** Paints the word as large as it fits between the header and the text of a stage of this height: in one row, or in two on a tall one. */
 function paintWord(pen: CanvasRenderingContext2D, width: number, height: number, family: string) {
   const tall = height > width * 1.05;
   const rows = tall ? ["OC", "AP"] : ["OCAP"];
@@ -138,18 +138,16 @@ export default function Ocap() {
     let detail = 1;
     let last = 0;
     let pace = 1000 / 60;
-    /** Of what is always in sight: every length here is a part of its height. */
-    let aspect = 1;
     const orb = { x: 0, y: 0.4 };
     let byHand: ReturnType<typeof sunAt> = null;
 
     const build = () => {
       const { clientWidth: width, clientHeight: height } = box;
-      const { clear } = screenOf(world);
-      aspect = width / clear;
       const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), Math.sqrt(MAX_PIXELS / (width * height)));
       const family = getComputedStyle(box).getPropertyValue("--font-plex").split(",")[0];
-      wall?.cast(Math.round(width * ratio), Math.round(height * ratio), clear * ratio, (pen, w, h) => paintWord(pen, w, (h * clear) / height, family));
+      // The text goes up when the bars of a phone are there, and what is cast cannot move: it leaves most of that room.
+      const seen = seenIn(world);
+      wall?.cast(Math.round(width * ratio), Math.round(height * ratio), seen, (pen, w, h) => paintWord(pen, w, (h * (1 + 2 * seen)) / 3, family));
       ready = false;
       drawn = "";
     };
@@ -162,8 +160,9 @@ export default function Ocap() {
         return;
       }
       if (!visible) return;
-      const light = evening(hour, byHand = sunAt(pointer, aspect, byHand));
+      const light = evening(hour, byHand = sunAt(pointer, box.clientWidth / box.clientHeight, byHand));
       const seconds = now / 1000;
+      const aspect = box.clientWidth / box.clientHeight;
       // It wanders along the word by itself, and follows the visitor for a while after they move.
       const following = !leaving && pointer && now - touched < 2600;
       const goal = leaving ? { x: aspect / 2, y: FAREWELL.y } : following ? pointer : { x: aspect * (0.5 + 0.36 * Math.cos(seconds * 0.27)), y: 0.38 + 0.15 * Math.sin(seconds * 0.41) };
@@ -212,7 +211,7 @@ export default function Ocap() {
       if (cancelled) return;
       wall = Wall.create(el);
       if (!wall) return setFlat(true);
-      orb.x = (box.clientWidth / screenOf(world).clear) * 0.8;
+      orb.x = (box.clientWidth / box.clientHeight) * 0.8;
       watcher.observe(box);
       stop = everyFrame(draw, () => setFlat(true));
     });
@@ -251,11 +250,10 @@ export default function Ocap() {
 
   const follow = (event: PointerEvent) => {
     const box = stage.current?.getBoundingClientRect();
-    if (!box || !section.current || still) return;
-    const { clear } = screenOf(section.current);
+    if (!box || still) return;
     const state = scene.current;
     const before = state.pointer;
-    const pointer = state.pointer = { x: (event.clientX - box.left) / clear, y: (event.clientY - box.top) / clear };
+    const pointer = state.pointer = { x: (event.clientX - box.left) / box.height, y: (event.clientY - box.top) / box.height };
     state.touched = performance.now();
     const time = night ? "night" : "day";
     if (before) state.travelled[time] += Math.hypot(pointer.x - before.x, pointer.y - before.y);

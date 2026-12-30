@@ -117,7 +117,10 @@ export class Drums {
   private readonly sheet = document.createElement("canvas");
   private size = { width: 1, height: 1 };
   private height = 1;
+  /** Where the digits were when they were painted, and where they are now. */
   private box: Box = { left: 0, top: 0, width: 1, height: 1 };
+  private at: Box = this.box;
+  private whole = false;
   private cell = { width: 1, single: 1, double: 1 };
   private joints = { from: 0, to: 1 };
   private stale = true;
@@ -139,13 +142,13 @@ export class Drums {
 
   /** Length of a face on the stage: what a label moves when its drum turns one. */
   get face() {
-    return this.box.height * FACE;
+    return this.at.height * FACE;
   }
 
-  /** Faces of a drum that are in sight below the one in front: one, or two where the stage goes on under the bars of a phone. */
+  /** Faces of a drum that are in sight below the one in front: one, or two while the bars of a phone cover the end of the stage. */
   get below() {
-    const { box, height } = this;
-    const axis = box.top + box.height / 2, down = height - axis;
+    const { at, height } = this;
+    const axis = at.top + at.height / 2, down = height - axis;
     const radius = Math.max(axis, down) * ROUND;
     return Math.max(1, Math.round((Math.asin(down / radius) * radius) / this.face));
   }
@@ -155,10 +158,11 @@ export class Drums {
    * The joints reach the edges only when `whole`: elsewhere there is text across them.
    */
   resize(width: number, height: number, ratio: number, box: Box, family: string, whole: boolean) {
-    this.joints = whole ? { from: 0, to: height } : { from: box.top, to: box.top + box.height };
+    this.whole = whole;
     this.size = { width: Math.round(width * ratio), height: Math.round(height * ratio) };
     this.height = height;
     this.box = box;
+    this.move(box);
     const digit = (box.width / DRUMS) * FILL * ratio;
     const room = 1 + ROOM * 2;
     this.cell = { width: Math.ceil(digit * room), single: Math.ceil(box.height * ratio * room), double: Math.ceil(box.height * HALF * ratio * room) };
@@ -172,10 +176,17 @@ export class Drums {
     this.stale = true;
   }
 
+  /** The digits go to another place of the same stage, and they are stretched to it. */
+  move(at: Box) {
+    this.at = at;
+    this.joints = this.whole ? { from: 0, to: this.height } : { from: at.top, to: at.top + at.height };
+  }
+
   draw(reels: readonly Reel[], { to, progress }: Leaving) {
     const { gl, shader, size, cell } = this;
     const blend = (from: number, end: number) => from + (end - from) * progress;
-    const box = { left: blend(this.box.left, to.left), top: blend(this.box.top, to.top), width: blend(this.box.width, to.width), height: blend(this.box.height, to.height) };
+    const { at } = this;
+    const box = { left: blend(at.left, to.left), top: blend(at.top, to.top), width: blend(at.width, to.width), height: blend(at.height, to.height) };
     // The digits of the texture are stretched to whatever they are asked to be.
     const wide = cell.width * (box.width / this.box.width) * blend(1, FILL_ON_PLATE / FILL), tall = box.height / this.box.height;
     if (gl.canvas.width !== size.width || gl.canvas.height !== size.height) Object.assign(gl.canvas, size);

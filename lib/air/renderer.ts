@@ -257,6 +257,8 @@ export class BalloonRenderer {
 
   resize(width: number, height: number, ratio: number) {
     const { gl, canvas } = this;
+    // A canvas that is given its own size again is left blank.
+    if (width === this.width && height === this.height && canvas.width === Math.round(width * ratio)) return;
     this.width = width;
     this.height = height;
     canvas.width = Math.round(width * ratio);

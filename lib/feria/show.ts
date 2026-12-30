@@ -52,16 +52,8 @@ const DEAL = 1.1;
 /** Numbers of a ball in space, before it is told apart from the rest: across, up, away and radius. */
 const SPOT = 4;
 
-/**
- * All of this happens in what is always in sight of the stage, in half heights of it from its middle. The room goes on below,
- * for when a phone hides the bars of its browser, and it is drawn from the middle of the whole stage, where that is only a
- * `share` of the height. This takes three numbers from one to the other: across, up, and a length.
- */
-function lay(numbers: Float32Array | number[], at: number, share: number) {
-  numbers[at] *= share;
-  numbers[at + 1] = 1 - (1 - numbers[at + 1]) * share;
-  numbers[at + 2] *= share;
-}
+/** Where something that is so high goes when everything gets shorter: the top of the stage does not move. */
+const lower = (y: number, tall: number) => 1 - (1 - y) * tall;
 
 export interface Hand {
   /** Turn around the vertical axis and around the horizontal one, in radians. */
@@ -74,7 +66,6 @@ export class Show {
   readonly count = BALLS + SMOKE.balls;
   readonly lamps = new Lamps();
   readonly sparks = new Float32Array(LAMPS * 3);
-  /** Where the visitor looks from. */
   readonly eye: [number, number, number] = [0, 0, EYE];
   readonly sky = new Fireworks();
   /** Where the visitor is holding the cloud. */
@@ -83,9 +74,8 @@ export class Show {
   pointer = { x: 0, y: 0 };
 
   private stage: Stage = { aspect: 1, floor: 0.6, family: "" };
-  private share = 1;
-  /** The same as `eye`, before it is laid on the stage. */
-  private readonly seat: [number, number, number] = [0, 0, EYE];
+  /** How tall the drawings are, and the answer for the next world, where 1 is as they were learned. */
+  private tall = { drawing: 1, answer: 1 };
   private lampGap = 0.5;
   private holes: { x: number; y: number }[] = [];
   private readonly clouds = new Map<Act, Float32Array>();
@@ -103,19 +93,23 @@ export class Show {
   private readonly order = Array.from({ length: BALLS + SMOKE.balls }, (_, i) => i);
   private shown = "";
 
-  /** `share` is the part of the whole stage that is always in sight. The orb that the last world leaves waiting, and where the lamps are going to be seen: see Lamps. */
-  fit(stage: Stage, share: number, orb: Parameters<Lamps["fit"]>[2], seen: Parameters<Lamps["fit"]>[3]) {
-    const bottom = 1 - 2 / share;
+  /** For `inSight`, see `seen` in `Concrete.cast`. The orb that the last world leaves waiting, and where the lamps are going to be seen: see Lamps. */
+  fit(stage: Stage, inSight: number, orb: Parameters<Lamps["fit"]>[1], seen: Parameters<Lamps["fit"]>[2]) {
     this.stage = stage;
-    this.share = share;
     this.lampGap = lampGap(stage.aspect);
-    this.lamps.fit(this.lampGap, bottom, orb, seen);
-    this.sky.bottom = bottom;
-    this.holes = tieHoles(stage.aspect).map(({ x, y }) => ({ x: x * 2 - stage.aspect, y: 1 - y * 2 }));
+    this.lamps.fit(this.lampGap, orb, seen);
+    this.holes = tieHoles(stage.aspect, inSight).map(({ x, y }) => ({ x: x * 2 - stage.aspect, y: 1 - y * 2 }));
     this.clouds.clear();
     this.dealt = null;
     this.asked = false;
     this.sky.aspect = stage.aspect;
+    this.shown = "";
+  }
+
+  /** The bars of a phone take the end of the stage: the text goes up, and what is over it gets shorter. */
+  press(drawing: number, answer: number) {
+    if (drawing === this.tall.drawing && answer === this.tall.answer) return;
+    this.tall = { drawing, answer };
     this.shown = "";
   }
 
@@ -168,9 +162,9 @@ export class Show {
     const nights = scene === "sky" ? k : before === "sky" ? 1 - k : 0;
     this.sky.advance(now, scene === "sky" && k > 0.75 && !still);
     this.swing(seconds, still);
-    const { turn, seat, pointer } = this;
-    seat[0] += (pointer.x * LEAN.x - seat[0]) * Math.min(1, seconds * 5);
-    seat[1] += (pointer.y * LEAN.y - seat[1]) * Math.min(1, seconds * 5);
+    const { turn, eye, pointer } = this;
+    eye[0] += (pointer.x * LEAN.x - eye[0]) * Math.min(1, seconds * 5);
+    eye[1] += (pointer.y * LEAN.y - eye[1]) * Math.min(1, seconds * 5);
     if (this.dealt && now - this.dealt.at > DEAL * 1000) {
       this.dealt = null;
       this.shown = "";
@@ -178,10 +172,12 @@ export class Show {
     const moment: Moment = { scene, before, k, screens, dealing: this.dealing };
     const changing = this.lamps.change(moment, now, seconds, still);
     const alive = changing || (!still && (nights > 0 || this.dealt || scene === "ride" || (before === "ride" && k < 1)));
-    const state = `${screens.toFixed(4)} ${turn.yaw.toFixed(4)} ${turn.pitch.toFixed(4)} ${seat[0].toFixed(3)} ${seat[1].toFixed(3)} ${alive ? now : ""}`;
+    const state = `${screens.toFixed(4)} ${turn.yaw.toFixed(4)} ${turn.pitch.toFixed(4)} ${eye[0].toFixed(3)} ${eye[1].toFixed(3)} ${alive ? now : ""}`;
     if (state === this.shown) return false;
     this.shown = state;
 
+    // The shadows are only where they should be if the lamps come down as well.
+    this.lamps.up = lower(LAMP.up, mix(this.tall.drawing, this.tall.answer, scene === "answer" ? k : 0));
     this.glow.fill(0);
     this.put(scene, this.there, screens, now);
     if (k < 1) {
@@ -192,10 +188,9 @@ export class Show {
     this.spots.set(this.there);
     this.smoke(scene === "ride" ? clamp((k - 0.8) * 5) : before === "ride" ? clamp(1 - k * 5) : 0, now);
     this.spin(1 - nights);
-    this.lamps.shine(moment, this.sky, seat);
+    this.lamps.shine(moment, this.sky, eye);
     this.sparks.set(this.sky.colours);
     this.sort();
-    this.settle();
     return true;
   }
 
@@ -239,21 +234,23 @@ export class Show {
     const late = scene === "ride" ? 1 - span(screens, CUES.ride) : 0;
     const x = -late * late * 0.7;
     const y = scene === "ride" ? -Math.abs(Math.sin(now / 145)) * 0.0055 : 0;
-    this.place(cloud, spots, x, y);
+    const { drawing, answer } = this.tall;
+    const tall = scene === "answer" ? answer : drawing;
+    this.place(cloud, spots, x, y, tall);
     if (scene !== "raffle" || !this.dealt) return;
-    this.place(this.dealt.before, this.other, 0, 0);
+    this.place(this.dealt.before, this.other, 0, 0, tall);
     this.whirl(this.other, spots, clamp((now - this.dealt.at) / (DEAL * 1000)));
   }
 
   /** From the shadows of each ball to its place in the room. Moving the shadows moves the drawing in one piece. */
-  private place(cloud: Float32Array, spots: Float32Array, x: number, y: number) {
-    for (let i = 0; i < BALLS; i++) this.stand(spots, i, cloud[i * TRACE] + x, cloud[i * TRACE + 1] + y, cloud[i * TRACE + 2], cloud[i * TRACE + 3]);
+  private place(cloud: Float32Array, spots: Float32Array, x: number, y: number, tall: number) {
+    for (let i = 0; i < BALLS; i++) this.stand(spots, i, cloud[i * TRACE] + x, cloud[i * TRACE + 1] + y, cloud[i * TRACE + 2], cloud[i * TRACE + 3], tall);
   }
 
-  private stand(spots: Float32Array, i: number, x: number, y: number, gap: number, size: number) {
+  private stand(spots: Float32Array, i: number, x: number, y: number, gap: number, size: number, tall: number) {
     const share = gap / this.lampGap, grow = 1 + share;
     spots[i * SPOT] = x / grow;
-    spots[i * SPOT + 1] = (-y + LAMP.up * share) / grow;
+    spots[i * SPOT + 1] = lower((-y + LAMP.up * share) / grow, tall);
     spots[i * SPOT + 2] = (LAMP.away * share) / grow;
     spots[i * SPOT + 3] = size / grow;
   }
@@ -304,7 +301,7 @@ export class Show {
       // Each puff opens as it goes up.
       const open = size * (0.5 + 5 * life);
       const puff = size * (0.35 + 1.5 * large * large + life * 1.1) * Math.min(1, life * 16) * clamp((1 - life) * 4) * share;
-      this.stand(spots, i, x - life ** 1.6 * stage.aspect * 0.62 + (across - 0.5) * open * 1.7, y - high * (1 - (1 - life) ** 1.8) * 0.9 + (up - 0.5) * open, this.lampGap * (0.012 + (0.16 + 0.3 * large) * life * life), puff);
+      this.stand(spots, i, x - life ** 1.6 * stage.aspect * 0.62 + (across - 0.5) * open * 1.7, y - high * (1 - (1 - life) ** 1.8) * 0.9 + (up - 0.5) * open, this.lampGap * (0.012 + (0.16 + 0.3 * large) * life * life), puff, this.tall.drawing);
     }
   }
 
@@ -321,21 +318,6 @@ export class Show {
       spots[at + 1] = UP + up * cp - away * sp;
       spots[at + 2] = PIVOT + up * sp + away * cp;
     }
-  }
-
-  /** Everything to its place on the whole stage. */
-  private settle() {
-    const { bodies, eye, seat, share, lamps: { lights: { places, bulbs } } } = this;
-    for (let at = 0; at < bodies.length; at += BODY) {
-      lay(bodies, at, share);
-      bodies[at + 3] *= share;
-    }
-    for (let lamp = 0; lamp < LAMPS; lamp++) {
-      lay(places, lamp * 3, share);
-      lay(bulbs, lamp * 4, share);
-    }
-    Object.assign(eye, seat);
-    lay(eye, 0, share);
   }
 
   /** The ones that are closest to the wall go first. */

@@ -1,7 +1,14 @@
 .mundo {
   /* Width of each letter: they are twice as tall. */
-  --letra: min((100vw - 2 * var(--margen)) / 6.35, 24.5svh);
+  --letra: min((100vw - 2 * var(--margen)) / 6.35, 24.5dvh);
   --hueco: calc(var(--letra) * 0.35);
+  transition: --letra var(--acomoda);
+}
+
+@property --letra {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 
 .escena {
@@ -17,9 +24,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 2svh 0 var(--barras);
+  padding: 2dvh 0 var(--barras);
   background: #f7b200;
   isolation: isolate;
+  transition: padding var(--acomoda);
 }
 
 .placa canvas {
@@ -139,22 +147,24 @@
 }
 
 .renglon {
-  width: min(100vw - 2 * var(--margen), 78svh);
-  height: 14.5svh;
+  width: min(100vw - 2 * var(--margen), 78dvh);
+  height: 14.5dvh;
   padding: 0;
   border: 0;
   background: none;
-  font-size: 9svh;
+  font-size: 9dvh;
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.05em;
+  transition: width var(--acomoda), height var(--acomoda);
 }
 
 .frase {
   min-height: 3.6em;
   max-width: 31em;
-  margin: 1.6svh 0 0;
+  margin: 1.6dvh 0 0;
   padding: 0 var(--margen);
+  /* Always the same size: its lines would break in other places. */
   font-size: clamp(1.2rem, max(2.25vw, 2.8svh), 2.9rem);
   font-weight: 600;
   line-height: 1.2;
@@ -173,11 +183,11 @@
 /* On a phone, like the plate of a motorcycle: letters above and numbers below. */
 @media (max-aspect-ratio: 1/1) {
   .mundo {
-    --letra: min((100vw - 2 * var(--margen)) / 3.15, 12.5svh, (100svh - 17rem) / 4.5);
+    --letra: min((100vw - 2 * var(--margen)) / 3.15, 12.5dvh, (100dvh - 17rem) / 4.5);
   }
 
   .placa {
-    padding-top: max(6svh, 3.4rem);
+    padding-top: max(6dvh, 3.4rem);
   }
 
   .tornillos span {
@@ -199,13 +209,13 @@
   }
 
   .renglon {
-    height: 9svh;
-    font-size: 5.6svh;
+    height: 9dvh;
+    font-size: 5.6dvh;
   }
 
   .frase {
     min-height: 4.8em;
-    margin-top: 0.8svh;
+    margin-top: 0.8dvh;
     padding: 0 calc(var(--margen) + 0.4rem);
   }
 }
@@ -213,11 +223,11 @@
 /* A phone lying down. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .mundo {
-    --letra: 20svh;
+    --letra: 20dvh;
   }
 
   .placa {
-    padding-top: 13svh;
+    padding-top: 13dvh;
   }
 
   .invita {
