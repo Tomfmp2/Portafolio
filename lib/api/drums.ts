@@ -1,4 +1,6 @@
+import type { Drawing } from "@/lib/distance-field";
 import { Shader, WHOLE_CANVAS } from "@/lib/gl";
+import { coverageOf } from "@/lib/measure-field";
 import { ROW, paintDigits } from "./digits";
 import type { Reel } from "./reel";
 
@@ -114,7 +116,8 @@ const linear = (colour: string) => [1, 3, 5].map((at) => (parseInt(colour.slice(
 export class Drums {
   private readonly gl: WebGL2RenderingContext;
   private readonly shader: Shader;
-  private readonly sheet = document.createElement("canvas");
+  /** The digits, until they are sent to the graphics card. */
+  private sheet: Drawing | null = null;
   private size = { width: 1, height: 1 };
   private height = 1;
   /** Where the digits were when they were painted, and where they are now. */
@@ -123,7 +126,6 @@ export class Drums {
   private whole = false;
   private cell = { width: 1, single: 1, double: 1 };
   private joints = { from: 0, to: 1 };
-  private stale = true;
 
   static create(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
@@ -166,14 +168,13 @@ export class Drums {
     const digit = (box.width / DRUMS) * FILL * ratio;
     const room = 1 + ROOM * 2;
     this.cell = { width: Math.ceil(digit * room), single: Math.ceil(box.height * ratio * room), double: Math.ceil(box.height * HALF * ratio * room) };
-    const { sheet, cell } = this;
-    sheet.width = cell.width * ROW;
-    sheet.height = (cell.single + cell.double) * 2;
-    const pen = sheet.getContext("2d", { alpha: false })!;
-    pen.fillRect(0, 0, sheet.width, sheet.height);
-    pen.fillStyle = "#fff";
+    const { cell } = this;
+    const paper = document.createElement("canvas");
+    paper.width = cell.width * ROW;
+    paper.height = (cell.single + cell.double) * 2;
+    const pen = paper.getContext("2d", { willReadFrequently: true })!;
     for (const [tall, from] of [[cell.single, 0], [cell.double, cell.single * 2]]) paintDigits(pen, family, { width: cell.width, height: tall }, { width: digit, height: tall / room }, from);
-    this.stale = true;
+    this.sheet = coverageOf(pen);
   }
 
   /** The digits go to another place of the same stage, and they are stretched to it. */
@@ -191,7 +192,7 @@ export class Drums {
     const wide = cell.width * (box.width / this.box.width) * blend(1, FILL_ON_PLATE / FILL), tall = box.height / this.box.height;
     if (gl.canvas.width !== size.width || gl.canvas.height !== size.height) Object.assign(gl.canvas, size);
     shader.use();
-    if (this.stale) this.upload();
+    if (this.sheet) this.upload(this.sheet);
     const scale = cell.single / (1 + ROOM * 2) / this.box.height;
     const axis = (box.top + box.height / 2) * scale;
     gl.viewport(0, 0, size.width, size.height);
@@ -213,13 +214,15 @@ export class Drums {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  private upload() {
+  /** As numbers and not as a canvas: some phones leave the texture empty when a canvas goes to one with a single channel. */
+  private upload({ alpha, width, height }: Drawing) {
     const { gl } = this;
     gl.deleteTexture(gl.getParameter(gl.TEXTURE_BINDING_2D));
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, this.sheet);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, width, height, 0, gl.RED, gl.UNSIGNED_BYTE, alpha);
     gl.generateMipmap(gl.TEXTURE_2D);
     for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
-    this.stale = false;
+    this.sheet = null;
   }
 }
