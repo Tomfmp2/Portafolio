@@ -25,6 +25,8 @@ import css from "./feria.module.css";
 /** The same as in the last world: with other pixels it would not be the same wall. */
 const MAX_PIXELS = 1_800_000;
 const MIN_RATIO = 1.2;
+/** And on the ones of a phone, more than this cannot be told apart. */
+const MAX_RATIO = 2;
 /** Radians that the cloud turns when it is dragged from side to side of the stage, and most that it leans. */
 const TURN = 3.4;
 const TILT = 0.5;
@@ -165,7 +167,7 @@ export default function Feria() {
     const build = async () => {
       const own = ++order;
       const { clientWidth: width, clientHeight: height } = box;
-      const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), Math.sqrt(MAX_PIXELS / (width * height)));
+      const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), MAX_RATIO, Math.sqrt(MAX_PIXELS / (width * height)));
       const aspect = width / height;
       const screen = screenOf(world), seen = seenIn(world);
       settle(text);

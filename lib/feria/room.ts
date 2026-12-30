@@ -94,7 +94,8 @@ precision highp float;
 ${COMMON}${TONE}
 uniform vec2 u_size;
 uniform sampler2D u_shadows;
-uniform sampler2D u_relief;
+/** What the concrete says of each point: see Concrete. */
+uniform sampler2D u_stone;
 uniform sampler2D u_slope;
 uniform float u_spot;
 uniform float u_shade;
@@ -102,10 +103,10 @@ out vec4 o_colour;
 void main() {
   vec2 uv = gl_FragCoord.xy / u_size;
   vec3 p = vec3((uv * 2.0 - 1.0) * vec2(u_aspect, 1.0), 0.0);
-  vec4 wall = texture(u_relief, uv);
+  vec2 stone = texture(u_stone, uv).rg;
   vec3 n = normalize(vec3(texture(u_slope, uv).xy * vec2(1.0, -1.0), 1.0));
   vec3 through = mix(vec3(1.0), texture(u_shadows, uv).rgb, u_shade);
-  vec3 light = u_dim * wall.b;
+  vec3 light = u_dim * stone.y;
   for (int i = 0; i < LAMPS; i++) {
     vec3 to = u_lamps[i] - p;
     float far = length(to);
@@ -116,8 +117,8 @@ void main() {
   }
   // The lamps hang next to the upper corners: without what they leave there, the header could not be read.
   light *= 1.0 + 1.2 * u_spot * smoothstep(0.40, 0.95, p.y) * smoothstep(0.35, 0.95, abs(p.x) / max(u_aspect, 1.0));
-  vec3 stone = pow(vec3(wall.g) * vec3(1.0, 0.988, 0.966), vec3(2.2));
-  o_colour = vec4(seen(stone * light) + dither(), 1.0);
+  vec3 albedo = pow(vec3(stone.x) * vec3(1.0, 0.988, 0.966), vec3(2.2));
+  o_colour = vec4(seen(albedo * light) + dither(), 1.0);
 }`;
 
 const BALL_AT = `#version 300 es
@@ -293,14 +294,14 @@ export class Room {
     this.size = { width, height };
     gl.deleteTexture(this.shadowMap);
     gl.deleteTexture(this.depthMap);
-    this.shadowMap = plate(gl, gl.LINEAR, this.size, gl.RGBA8);
-    this.depthMap = plate(gl, gl.LINEAR, { width: Math.ceil(width / 2), height: Math.ceil(height / 2) }, gl.RGBA8);
-    attach(gl, this.shadows, [this.shadowMap]);
-    attach(gl, this.depths, [this.depthMap]);
+    this.shadowMap = plate(gl, gl.LINEAR, this.size);
+    this.depthMap = plate(gl, gl.LINEAR, { width: Math.ceil(width / 2), height: Math.ceil(height / 2) });
+    attach(gl, this.shadows, this.shadowMap);
+    attach(gl, this.depths, this.depthMap);
   }
 
   /** Draws the balls, that come in order from the closest to the wall to the farthest, with a `share` of the pixels of the wall. */
-  draw({ relief, slope, size }: Concrete, bodies: Float32Array, count: number, lights: Lights, eye: readonly [number, number, number], sparks: Float32Array, share = 1) {
+  draw({ stone, slope, size }: Concrete, bodies: Float32Array, count: number, lights: Lights, eye: readonly [number, number, number], sparks: Float32Array, share = 1) {
     this.fit(Math.round(size.width * share), Math.round(size.height * share));
     const { gl, size: { width, height } } = this;
     const aspect = width / height;
@@ -326,7 +327,7 @@ export class Room {
     gl.bindVertexArray(this.nothing);
     this.wallShader.use();
     this.light(this.wallShader, lights, aspect);
-    bind(gl, this.wallShader, "u_relief", relief, 2);
+    bind(gl, this.wallShader, "u_stone", stone, 2);
     bind(gl, this.wallShader, "u_slope", slope, 3);
     gl.uniform1f(this.wallShader.at("u_spot"), lights.spot);
     gl.uniform1f(this.wallShader.at("u_shade"), lights.shade);

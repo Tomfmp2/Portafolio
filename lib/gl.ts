@@ -92,7 +92,7 @@ export interface Size {
 }
 
 /** A texture that ends at its edges and, with a size, has room to draw on it. */
-export function plate(gl: WebGL2RenderingContext, filter: number, size?: Size, format: number = gl.RGBA16F) {
+export function plate(gl: WebGL2RenderingContext, filter: number, size?: Size, format: number = gl.RGBA8) {
   const texture = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, texture);
   for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
@@ -100,10 +100,10 @@ export function plate(gl: WebGL2RenderingContext, filter: number, size?: Size, f
   return texture;
 }
 
-export function attach(gl: WebGL2RenderingContext, target: WebGLFramebuffer, textures: WebGLTexture[]) {
+/** From here on, what is drawn goes to that texture. */
+export function attach(gl: WebGL2RenderingContext, target: WebGLFramebuffer, texture: WebGLTexture) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-  textures.forEach((texture, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, texture, 0));
-  gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
 }
 
 export function bind(gl: WebGL2RenderingContext, shader: Shader, name: string, texture: WebGLTexture | null, unit: number) {

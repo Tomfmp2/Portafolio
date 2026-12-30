@@ -25,6 +25,8 @@ const MAX_MESSAGE = 90;
 const MAX_PIXELS = 1_800_000;
 /** On ordinary screens it is drawn a little larger, and the edges come out clean when it shrinks. */
 const MIN_RATIO = 1.2;
+/** And on the ones of a phone, more than this cannot be told apart. */
+const MAX_RATIO = 2;
 /** The orb stays over the word, away from the text it would hide. */
 const ORB_FLOOR = 0.62;
 /** Above this average, in milliseconds per frame, the shadows get simpler until the machine keeps up. */
@@ -143,7 +145,7 @@ export default function Ocap() {
 
     const build = () => {
       const { clientWidth: width, clientHeight: height } = box;
-      const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), Math.sqrt(MAX_PIXELS / (width * height)));
+      const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), MAX_RATIO, Math.sqrt(MAX_PIXELS / (width * height)));
       const family = getComputedStyle(box).getPropertyValue("--font-plex").split(",")[0];
       // The text goes up when the bars of a phone are there, and what is cast cannot move: it leaves most of that room.
       const seen = seenIn(world);

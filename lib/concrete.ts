@@ -1,4 +1,4 @@
-import { CHANCE, Shader, WHOLE_CANVAS, attach, bind, chanceTexture, plate, type Size } from "./gl";
+import { CHANCE, Shader, attach, bind, chanceTexture, plate, type Size } from "./gl";
 import { coverageOf, measureField } from "./measure-field";
 
 /**
@@ -16,8 +16,10 @@ export const PANEL = { width: 0.93, height: 0.62, cut: 0.18 };
 const HOLE = { x: 0.15, y: 0.12 };
 /** The field of the letters is smooth, so a fraction of the pixels is enough. */
 const FIELD_SCALE = 0.5;
-/** Each of the two passes that cast the wall is done in strips, one per frame, so that it never holds up the scroll. */
-const STRIPS = 6;
+/** Each pass that casts the wall is done in strips, one per frame, so that it never holds up the scroll. */
+const STRIPS = { mould: 6, stone: 6, slope: 2 };
+/** The darkest that concrete can be. A graphics card that says less has drawn nothing. */
+const DARKEST = 0.1;
 
 /** Every tie hole of a wall of this aspect. For `seen`, see `Concrete.cast`. */
 export function tieHoles(aspect: number, seen: number) {
@@ -69,13 +71,19 @@ vec2 formwork(vec2 p) {
 }
 ${STANDING}`;
 
-/** First pass, the mould: small relief, distance to the edge of the letters and depth of the air bubbles. */
-const MOULD = `#version 300 es
+/** One of the strips: the rows between two, from 0 to 1. */
+const STRIP = `#version 300 es
+uniform vec2 u_rows;
+void main() {
+  vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2);
+  gl_Position = vec4(corner.x * 2.0 - 1.0, mix(u_rows.x, u_rows.y, corner.y) * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
-layout(location = 0) out vec4 o_mould;
+precision mediump sampler2D;
 ${NOISE}
-
 /** Bubbles of air caught against the formwork: many tiny ones and a few large. */
 float bubbles(vec2 p, float amount) {
   ivec2 cell = ivec2(floor(p));
@@ -89,54 +97,47 @@ float bubbles(vec2 p, float amount) {
   }
   return depth;
 }
+float holes(vec2 p) {
+  float patchy = smoothstep(0.38, 0.8, cloud(p * 2.6 + 20.0, 3));
+  return bubbles(p * 34.0, 0.08 + 0.30 * patchy) * 0.0085 + bubbles(p * 90.0 + 50.0, 0.12 + 0.34 * patchy) * 0.0036;
+}
+vec2 here() { return vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y; }
+`;
 
+/** First pass, the mould: small relief, and distance to the edge of the letters. */
+const MOULD = `${HEAD}
+out vec4 o_relief;
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
+  vec2 p = here();
   float d = texture(u_letters, p * vec2(u_size.y / u_size.x, 1.0)).r;
   // The edge of a cast is never perfect.
   d += (noise(p * 46.0) - 0.5) * 0.0016 + (noise(p * 120.0) - 0.5) * 0.0005;
 
-  float patchy = smoothstep(0.38, 0.8, cloud(p * 2.6 + 20.0, 3));
-  float hole = bubbles(p * 34.0, 0.08 + 0.30 * patchy) * 0.0085 + bubbles(p * 90.0 + 50.0, 0.12 + 0.34 * patchy) * 0.0036;
-
   float h = (cloud(p * 1.7, 3) - 0.5) * 0.0075;
   h += (cloud(p * 19.0, 4) - 0.5) * 0.00075;
   h += (noise(p * 430.0) - 0.5) * 0.00016;
-  h -= hole;
+  h -= holes(p);
   vec2 form = formwork(p);
   float open = 1.0 - standing(d);
   h -= open * smoothstep(0.0021, 0.0008, form.x + (noise(p * 160.0) - 0.5) * 0.0011) * 0.0042;
   h += open * smoothstep(0.012, 0.0, form.x) * (noise(p * 14.0) - 0.35) * 0.0016;
   h -= open * smoothstep(0.0118, 0.0092, form.y) * 0.013;
-  o_mould = vec4(h, d, hole, 1.0);
+  o_relief = vec4(h, d, 0.0, 1.0);
 }`;
 
-/** Second pass, the cast: height, colour of the concrete, how much sky reaches it, distance to the letters, and slope. */
-const CAST = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D u_mould;
-layout(location = 0) out vec4 o_relief;
-layout(location = 1) out vec4 o_slope;
-${NOISE}
-
-float height(ivec2 at) {
-  vec4 m = texelFetch(u_mould, clamp(at, ivec2(0), ivec2(u_size) - 1), 0);
-  return standing(m.g) * ${DEPTH.toFixed(3)} + m.r;
-}
-
+/** Second pass, the stone: colour of the concrete, and how much sky reaches it. */
+const STONE = `${HEAD}
+uniform sampler2D u_relief;
+out vec4 o_stone;
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
-  vec4 mould = texelFetch(u_mould, at, 0);
-  vec2 slope = vec2(height(at + ivec2(1, 0)) - height(at - ivec2(1, 0)), height(at - ivec2(0, 1)) - height(at + ivec2(0, 1))) * u_size.y * 0.5;
-  float raised = standing(mould.g);
+  vec2 p = here();
+  float d = texelFetch(u_relief, ivec2(gl_FragCoord.xy), 0).g;
+  float raised = standing(d), open = 1.0 - raised;
   vec2 form = formwork(p);
-  float open = 1.0 - raised;
 
   float tone = 0.67 + (cloud(p * 1.3 + 3.0, 5) - 0.5) * 0.21 + (cloud(p * 9.0, 4) - 0.5) * 0.06 + (noise(p * 620.0) - 0.5) * 0.035;
   tone += raised * 0.035;
-  tone -= smoothstep(0.00012, 0.0011, mould.b) * 0.20;
+  tone -= smoothstep(0.00012, 0.0011, holes(p)) * 0.20;
   // Rain leaves its marks under every edge that stops it.
   float drip = smoothstep(0.42, 0.85, noise(vec2(p.x * 62.0, p.y * 1.1)) * 0.65 + noise(vec2(p.x * 210.0, p.y * 2.6)) * 0.35);
   float below = 0.0;
@@ -149,30 +150,54 @@ void main() {
   tone -= open * smoothstep(0.0125, 0.0085, form.y) * 0.16;
 
   // Corners get less of the sky.
-  float corner = 1.0 - open * smoothstep(-0.055, 0.0, mould.g) * 0.42;
-  o_relief = vec4(raised * ${DEPTH.toFixed(3)} + mould.r, tone, corner, mould.g);
+  float corner = 1.0 - open * smoothstep(-0.055, 0.0, d) * 0.42;
+  o_stone = vec4(tone, corner, 0.0, 1.0);
+}`;
+
+/** Third pass, the slope of the wall with its letters. */
+const SLOPE = `#version 300 es
+precision highp float;
+precision highp int;
+precision mediump sampler2D;
+uniform vec2 u_size;
+uniform sampler2D u_relief;
+out vec4 o_slope;
+${STANDING}
+float height(ivec2 at) {
+  vec2 wall = texelFetch(u_relief, clamp(at, ivec2(0), ivec2(u_size) - 1), 0).rg;
+  return standing(wall.g) * ${DEPTH.toFixed(3)} + wall.r;
+}
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec2 slope = vec2(height(at + ivec2(1, 0)) - height(at - ivec2(1, 0)), height(at - ivec2(0, 1)) - height(at + ivec2(0, 1))) * u_size.y * 0.5;
   o_slope = vec4(-slope, 0.0, 1.0);
 }`;
 
-/** Casts the wall and keeps what is needed to light it. */
+type Pass = keyof typeof STRIPS;
+const PASSES = Object.keys(STRIPS) as Pass[];
+
+/**
+ * Casts the wall and keeps what is needed to light it, two numbers in each texture. There are graphics cards in phones
+ * that say they can draw four numbers with decimals, or on several textures at once, and leave them empty.
+ */
 export class Concrete {
-  /** Height, colour of the concrete, how much sky reaches it and distance to the letters. */
+  /** Height of the wall without its letters, and distance to them. */
   relief: WebGLTexture | null = null;
+  /** Colour of the concrete, and how much sky reaches it. */
+  stone: WebGLTexture | null = null;
   slope: WebGLTexture | null = null;
   size: Size = { width: 0, height: 0 };
   private seen = 1;
   readonly chance: WebGLTexture;
   private readonly gl: WebGL2RenderingContext;
-  private readonly mouldShader: Shader;
-  private readonly castShader: Shader;
-  private readonly mouldTarget: WebGLFramebuffer;
-  private readonly castTarget: WebGLFramebuffer;
+  private readonly shaders: Record<Pass, Shader>;
+  private readonly target: WebGLFramebuffer;
   private field: WebGLTexture | null = null;
-  private mould: WebGLTexture | null = null;
   /** Grows each time a wall is asked for: only the last one is cast. */
   private order = 0;
   private measuring = false;
-  private strip = 0;
+  /** The strips that are left. */
+  private work: { pass: Pass; from: number; to: number }[] = [];
 
   /** The relief needs textures with decimals, and not every browser can draw into them. */
   static possible(gl: WebGL2RenderingContext) {
@@ -181,10 +206,8 @@ export class Concrete {
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
-    this.mouldShader = new Shader(gl, WHOLE_CANVAS, MOULD);
-    this.castShader = new Shader(gl, WHOLE_CANVAS, CAST);
-    this.mouldTarget = gl.createFramebuffer()!;
-    this.castTarget = gl.createFramebuffer()!;
+    this.shaders = { mould: new Shader(gl, STRIP, MOULD), stone: new Shader(gl, STRIP, STONE), slope: new Shader(gl, STRIP, SLOPE) };
+    this.target = gl.createFramebuffer()!;
     this.chance = chanceTexture(gl);
   }
 
@@ -221,38 +244,51 @@ export class Concrete {
   private prepare(size: Size, sheet: Size, field: Float32Array) {
     const { gl } = this;
     this.size = size;
-    for (const old of [this.field, this.mould, this.relief, this.slope]) gl.deleteTexture(old);
+    for (const old of [this.field, this.relief, this.stone, this.slope]) gl.deleteTexture(old);
     this.field = plate(gl, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sheet.width, sheet.height, 0, gl.RED, gl.FLOAT, field);
-    this.mould = plate(gl, gl.NEAREST, size);
-    this.relief = plate(gl, gl.LINEAR, size);
-    this.slope = plate(gl, gl.NEAREST, size);
-    attach(gl, this.mouldTarget, [this.mould]);
-    attach(gl, this.castTarget, [this.relief, this.slope]);
-    this.strip = 0;
+    this.relief = plate(gl, gl.LINEAR, size, gl.RG16F);
+    this.stone = plate(gl, gl.LINEAR, size, gl.RG16F);
+    this.slope = plate(gl, gl.LINEAR, size, gl.RG16F);
+    this.work = PASSES.flatMap((pass) => Array.from({ length: STRIPS[pass] }, (_, i) => ({ pass, from: Math.round((size.height * i) / STRIPS[pass]), to: Math.round((size.height * (i + 1)) / STRIPS[pass]) })));
   }
 
   /** Does the next strip. True when the whole wall is ready to be lit. */
   advance() {
-    if (!this.mouldShader.ready || !this.castShader.ready || this.measuring || !this.relief) return false;
-    if (this.strip >= STRIPS * 2) return true;
-    const { gl, size: { width, height } } = this;
-    const moulding = this.strip < STRIPS;
-    const shader = moulding ? this.mouldShader : this.castShader;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, moulding ? this.mouldTarget : this.castTarget);
+    const { gl, shaders, relief, stone, slope, size: { width, height } } = this;
+    // All of them are asked: that is what sets them going.
+    const ready = PASSES.filter((pass) => shaders[pass].ready).length === PASSES.length;
+    if (!ready || this.measuring || !relief) return false;
+    const strip = this.work.shift();
+    if (!strip) return true;
+    const { pass, from, to } = strip;
+    const shader = shaders[pass];
+    attach(gl, this.target, { mould: relief, stone: stone!, slope: slope! }[pass]);
     gl.viewport(0, 0, width, height);
     shader.use();
-    bind(gl, shader, "u_letters", this.field, 0);
-    bind(gl, shader, "u_chance", this.chance, 1);
-    if (!moulding) bind(gl, shader, "u_mould", this.mould, 2);
+    if (pass !== "slope") {
+      bind(gl, shader, "u_letters", this.field, 0);
+      bind(gl, shader, "u_chance", this.chance, 1);
+      gl.uniform1f(shader.at("u_seen"), this.seen);
+    }
+    if (pass !== "mould") bind(gl, shader, "u_relief", relief, 2);
     gl.uniform2f(shader.at("u_size"), width, height);
-    gl.uniform1f(shader.at("u_seen"), this.seen);
-    const from = Math.floor((height * (this.strip % STRIPS)) / STRIPS);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(0, from, width, Math.ceil(height / STRIPS) + 1);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.SCISSOR_TEST);
-    this.strip++;
-    return this.strip >= STRIPS * 2;
+    gl.uniform2f(shader.at("u_rows"), from / height, to / height);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!this.work.length) this.check();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return !this.work.length;
+  }
+
+  /** Looks at the wall once: it is better printed than black. */
+  private check() {
+    const { gl, size: { width, height } } = this;
+    const stone = new Float32Array(4);
+    attach(gl, this.target, this.stone!);
+    gl.getError();
+    gl.readPixels(Math.floor(width / 2), Math.floor(height / 2), 1, 1, gl.RGBA, gl.FLOAT, stone);
+    // One that cannot be asked says nothing about the wall.
+    if (gl.getError() || gl.isContextLost() || stone[0] > DARKEST) return;
+    throw new Error("concrete: this graphics card has not drawn it");
   }
 }

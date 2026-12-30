@@ -32,8 +32,11 @@ const CURL = { from: 0.05, to: 0.12 };
 
 const LIGHT = `#version 300 es
 precision highp float;
+precision mediump sampler2D;
 uniform vec2 u_size;
+/** What the concrete says of each point: see Concrete. */
 uniform sampler2D u_relief;
+uniform sampler2D u_stone;
 uniform sampler2D u_slope;
 uniform vec3 u_sun;
 uniform vec3 u_sunColour;
@@ -48,32 +51,31 @@ const float DEPTH = ${DEPTH.toFixed(4)};
 const vec3 RED = vec3(1.0, 0.044, 0.107), ORANGE = vec3(1.0, 0.195, 0.010), AMBER = vec3(1.0, 0.584, 0.074), PINK = vec3(1.0, 0.275, 0.440);
 
 ${STANDING}
-vec4 relief(vec2 p) { return textureLod(u_relief, vec2(p.x * u_size.y / u_size.x, 1.0 - p.y), 0.0); }
-/** Height without the letters. */
-float grain(vec4 wall) { return wall.r - standing(wall.a) * DEPTH; }
+/** Height without the letters, and distance to them. */
+vec2 relief(vec2 p) { return textureLod(u_relief, vec2(p.x * u_size.y / u_size.x, 1.0 - p.y), 0.0).rg; }
 
 /**
  * How much of a light reaches a point. \`run\` is how far the ray travels along the
  * wall for each unit that it rises, and \`size\` how large the light looks from there.
  */
-float lit(vec2 p, vec4 wall, vec2 run, float size) {
-  float fine = 1.0, own = grain(wall);
+float lit(vec2 p, vec2 wall, vec2 run, float size) {
+  float fine = 1.0, own = wall.x;
   // Holes and grain: a short climb, in fixed steps.
   for (int i = 1; i <= u_steps.y; i++) {
     float up = 0.013 * float(i * i) / float(u_steps.y * u_steps.y);
-    fine = min(fine, 1.0 - smoothstep(0.0, 0.0012 + 0.2 * up, grain(relief(p + run * up)) - own - up));
+    fine = min(fine, 1.0 - smoothstep(0.0, 0.0012 + 0.2 * up, relief(p + run * up).x - own - up));
   }
   // Nothing is taller than the letters, so nothing darkens the top of one.
-  float top = standing(wall.a);
+  float top = standing(wall.y);
   if (top > 0.99) return fine;
   // Letters: each step is as long as the distance to the nearest one, until the ray flies over them.
   float open = fine, slant = max(length(run), 1e-4), t = 0.0015;
   vec2 way = run / slant;
   // Where the ray is, how far beside the letters and how far above them.
   float height = DEPTH * u_rise;
-  vec3 last = vec3(0.0, -wall.a, own - height);
+  vec3 last = vec3(0.0, -wall.y, own - height);
   for (int i = 0; i < u_steps.x && open > 0.0; i++) {
-    vec3 now = vec3(t, -relief(p + way * t).a, own + t / slant - height);
+    vec3 now = vec3(t, -relief(p + way * t).y, own + t / slant - height);
     open = min(open, 0.5 + 0.5 * max(now.y, now.z) / (size * t + 0.0006));
     // It is closest to a letter when it stops being beside it and goes over it, and that is hardly ever on a step.
     float was = last.y - last.z, is = now.y - now.z;
@@ -91,15 +93,16 @@ float lit(vec2 p, vec4 wall, vec2 run, float size) {
 void main() {
   vec2 uv = gl_FragCoord.xy / u_size;
   vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
-  vec4 wall = texelFetch(u_relief, ivec2(gl_FragCoord.xy), 0);
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec2 wall = texelFetch(u_relief, at, 0).rg, stone = texelFetch(u_stone, at, 0).rg;
   // The sides of the letters go down with them.
-  float top = standing(wall.a), side = min(12.0 * top * (1.0 - top), 1.0);
-  vec3 n = normalize(vec3(texelFetch(u_slope, ivec2(gl_FragCoord.xy), 0).xy * mix(1.0, u_rise, side), 1.0));
-  float h = wall.r - top * DEPTH * (1.0 - u_rise);
-  wall.b = mix(1.0, wall.b, u_rise);
-  vec3 albedo = pow(vec3(wall.g) * vec3(1.0, 0.988, 0.966), vec3(2.2));
+  float top = standing(wall.y), side = min(12.0 * top * (1.0 - top), 1.0);
+  vec3 n = normalize(vec3(texelFetch(u_slope, at, 0).xy * mix(1.0, u_rise, side), 1.0));
+  float h = wall.x + top * DEPTH * u_rise;
+  float sky = mix(1.0, stone.y, u_rise);
+  vec3 albedo = pow(vec3(stone.x) * vec3(1.0, 0.988, 0.966), vec3(2.2));
 
-  vec3 light = u_sky * wall.b * (0.75 + 0.25 * n.z);
+  vec3 light = u_sky * sky * (0.75 + 0.25 * n.z);
   if (u_sunColour.r > 0.003) {
     float facing = max(dot(n, u_sun), 0.0);
     if (facing > 0.0) light += u_sunColour * facing * lit(p, wall, u_sun.xy / u_sun.z, 0.035);
@@ -118,7 +121,7 @@ void main() {
     vec3 warm = normalize(vec3(to.xy + lean, to.z)), cold = normalize(vec3(to.xy - lean, to.z));
     float fall = 1.0 / (1.0 + pow(reach / 0.34, 2.0) * 2.6);
     light += u_orb.w * fall * open * (mix(ORANGE, AMBER, 0.55) * max(dot(n, warm), 0.0) * 3.1 + mix(RED, PINK, 0.45) * max(dot(n, cold), 0.0) * 1.7);
-    light += u_orb.w * fall * vec3(1.0, 0.30, 0.10) * 0.10 * wall.b;
+    light += u_orb.w * fall * vec3(1.0, 0.30, 0.10) * 0.10 * sky;
   }
   vec3 colour = albedo * light;
 
@@ -249,7 +252,7 @@ export class Wall {
 
   /** Lights the wall. While it is under the film, what is seen is up to `peel`. */
   light({ sun, sunColour, sky, orb, seconds, detail, rise }: Light, covered: boolean) {
-    const { gl, lightShader: shader, concrete: { size, relief, slope } } = this;
+    const { gl, lightShader: shader, concrete: { size, relief, stone, slope } } = this;
     const { width, height } = size;
     if (gl.canvas.width !== width || gl.canvas.height !== height) Object.assign(gl.canvas, { width, height });
     if (covered) this.keepLit(size);
@@ -257,7 +260,8 @@ export class Wall {
     gl.viewport(0, 0, width, height);
     shader.use();
     bind(gl, shader, "u_relief", relief, 0);
-    bind(gl, shader, "u_slope", slope, 1);
+    bind(gl, shader, "u_stone", stone, 1);
+    bind(gl, shader, "u_slope", slope, 2);
     gl.uniform2f(shader.at("u_size"), width, height);
     gl.uniform3fv(shader.at("u_sun"), sun);
     gl.uniform3fv(shader.at("u_sunColour"), sunColour);
@@ -291,7 +295,7 @@ export class Wall {
     if (size.width === this.litSize.width && size.height === this.litSize.height) return;
     this.litSize = size;
     gl.deleteTexture(this.lit);
-    this.lit = plate(gl, gl.NEAREST, size, gl.RGBA8);
-    attach(gl, this.litTarget, [this.lit]);
+    this.lit = plate(gl, gl.NEAREST, size);
+    attach(gl, this.litTarget, this.lit);
   }
 }
