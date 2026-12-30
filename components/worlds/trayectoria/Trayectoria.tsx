@@ -79,6 +79,11 @@ export default function Trayectoria() {
     state.start = !still && CSS.supports("animation-timeline: view()") ? START : 0;
     const driven = screens - state.start;
     drive.wanted.screens = still ? closestStop(driven) : driven;
+    // Whoever goes back in one go finds the plate of the last world in its place, and not on its way from the car.
+    if (state.start && screens < 0 && drive.screens > -state.start) {
+      drive.settle();
+      state.stale = true;
+    }
     setLeaving(painted && state.start > 0 && screens > state.start * 0.13);
     setArrived(driven > -0.1);
     setDazzled(driven > DAWN.to + TOWARDS_SUN * DAZZLED);
