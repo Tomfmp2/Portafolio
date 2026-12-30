@@ -26,8 +26,10 @@ const WRITING = 1.9;
 const GUST = 0.9;
 /** The gust goes on past the word, until its last furrow is full. */
 const GUST_PAST = 330;
-/** Half the width of the furrows, in pixels: of a pointer that goes by, of one that presses, and under a field. */
-const HALF = { hover: 4.5, press: 13, line: 2, focus: 5 };
+/** Half the width of the furrows, in pixels: of a pointer that goes by, of one that presses, of a finger, and under a field. */
+const HALF = { hover: 4.5, press: 13, finger: 8, line: 2, focus: 5 };
+/** Where a touch screen says that the sand can be drawn on, as a part of its height: there is nothing to read there. */
+const HINT_AT = 0.17;
 /** Height of the header, in pixels. */
 const HEADER = 56;
 /** Room between a field and its line, in pixels. */
@@ -205,24 +207,55 @@ export default function Contacto() {
     };
   }, [near, restarts, still]);
 
-  /** A finger over the sand leaves a furrow; a pointer that only goes by, a scratch. */
+  /**
+   * A finger over the sand leaves a furrow; a pointer that only goes by, a scratch. The mouse selects the text instead. On a phone
+   * there is text almost everywhere, so a finger draws under it.
+   */
   const touch = ({ clientX, clientY, buttons, pointerType, target, type }: PointerEvent) => {
     const state = scene.current;
     const { left, top } = stage.current!.getBoundingClientRect();
     const to = { x: clientX - left, y: clientY - top };
-    const written = (target as Element).closest("[data-pagina]");
+    const finger = pointerType === "touch";
+    const text = (target as Element).closest("[data-pagina]");
     const pressed = buttons > 0;
-    if (written || (still && !pressed) || (pointerType !== "mouse" && !pressed)) {
+    if ((finger ? target === document.activeElement : text) || (still && !pressed) || (pointerType !== "mouse" && !pressed)) {
       state.finger = null;
       return;
     }
     if (pressed && state.finger && !drawn) setDrawn(true);
-    if (type === "pointerdown" || state.finger) state.strokes.push({ from: state.finger ?? to, to, half: pressed ? HALF.press : HALF.hover });
+    if ((type === "pointerdown" && !text) || state.finger) state.strokes.push({ from: state.finger ?? to, to, half: finger ? HALF.finger : pressed ? HALF.press : HALF.hover });
     state.finger = to;
   };
   const lift = () => {
     scene.current.finger = null;
   };
+
+  // A finger draws where the page has nowhere to go: sideways, and upwards once it has come to its end. In the field that is
+  // being written, it moves the caret.
+  useEffect(() => {
+    const box = stage.current;
+    if (!box) return;
+    let start: Point | null = null;
+    let drawing = false;
+    const begin = ({ touches, target }: TouchEvent) => {
+      drawing = false;
+      start = touches.length === 1 && target !== document.activeElement ? { x: touches[0].clientX, y: touches[0].clientY } : null;
+    };
+    const keep = (event: TouchEvent) => {
+      if (!start || !event.cancelable) return;
+      const [{ clientX, clientY }] = event.touches;
+      const up = start.y - clientY;
+      const ended = scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+      drawing ||= Math.abs(clientX - start.x) > Math.abs(up) || (ended && up > 0);
+      if (drawing) event.preventDefault();
+    };
+    box.addEventListener("touchstart", begin, { passive: true });
+    box.addEventListener("touchmove", keep, { passive: false });
+    return () => {
+      box.removeEventListener("touchstart", begin);
+      box.removeEventListener("touchmove", keep);
+    };
+  }, []);
 
   const focus = (field: Element | null) => {
     scene.current.focused = field;
@@ -262,7 +295,7 @@ export default function Contacto() {
     <section ref={section} className={`mundo ${css.mundo} ${playwrite.variable}`} style={paceOf("contacto")} data-mundo="contacto" aria-labelledby="contacto-titulo" onPointerDown={touch} onPointerMove={touch} onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
       <span id="contacto" className="ancla" />
       <div ref={stage} className={`escena ${css.escena}`}>
-        <div className={css.arena} data-mano={drawn || !painted || flat ? undefined : contacto.hand}>
+        <div className={css.arena} data-mano={drawn || !painted || flat ? undefined : contacto.hand} data-mano-alto={HINT_AT}>
           <canvas ref={canvas} aria-hidden="true" hidden={flat} data-lista={(painted && !flat) || undefined} />
           <h2 id="contacto-titulo" className="solo-lector">{contacto.word}</h2>
           <div ref={place} className={css.palabra} aria-hidden="true"><span>{word}</span></div>
