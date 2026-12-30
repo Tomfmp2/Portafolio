@@ -43,6 +43,8 @@ Next.js 16, React 19, TypeScript estricto y CSS Modules. Los dibujos usan WebGL2
 
 **El desplazamiento es el del navegador.** Una sección se abre encima de la anterior con animaciones de CSS ligadas al scroll. `lib/pace.ts` dice cuánto dura cada una, y el navegador que no las tenga las muestra seguidas.
 
+**La pantalla de un teléfono cambia de alto.** Al bajar, el navegador esconde sus barras y aparecen hasta 136 px más. Cada escena mide la pantalla sin barras (`100lvh`), porque con menos se vería el fondo de la página por debajo. Los textos, los botones y los dibujos se quedan en la parte que las barras nunca tapan (`100svh`, `lib/screen.ts`).
+
 **Preparar una sección no se debe notar.** Mientras compila un sombreador, la tarjeta gráfica no dibuja nada más. Al principio se compilaban todos juntos y la página se congelaba 917 ms al llegar a la carretera. Ahora van de uno en uno, cuando nadie está moviendo nada, y primero los de la sección que está en pantalla (`lib/calm.ts`, `lib/gl.ts`).
 
 **Lo pesado se calcula aparte.** Inflar las letras, rasgarlas y repartir las pelotas de la Feria se hace en Web Workers. Las letras son la solución de una ecuación de Poisson sobre la silueta de cada una. La nube parte de la idea de [Shadow Art](https://graphics.stanford.edu/~niloy/research/shadowArt/shadowArt_sigA_09.html) (Mitra y Pauly, 2009).

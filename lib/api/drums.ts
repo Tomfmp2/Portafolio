@@ -12,6 +12,8 @@ const ROOM = 0.03;
 /** Length of a face, in digits, and height of the digits when a face holds two. */
 const FACE = 1.34;
 const HALF = 0.47;
+/** Radius of the drums, for each length from their axis to the edge of the stage that is further away. */
+const ROUND = 1.1;
 /** Part of a frame that the shutter stays open. */
 const SHUTTER = 0.9 / 60;
 
@@ -114,6 +116,7 @@ export class Drums {
   private readonly shader: Shader;
   private readonly sheet = document.createElement("canvas");
   private size = { width: 1, height: 1 };
+  private height = 1;
   private box: Box = { left: 0, top: 0, width: 1, height: 1 };
   private cell = { width: 1, single: 1, double: 1 };
   private joints = { from: 0, to: 1 };
@@ -139,6 +142,14 @@ export class Drums {
     return this.box.height * FACE;
   }
 
+  /** Faces of a drum that are in sight below the one in front: one, or two where the stage goes on under the bars of a phone. */
+  get below() {
+    const { box, height } = this;
+    const axis = box.top + box.height / 2, down = height - axis;
+    const radius = Math.max(axis, down) * ROUND;
+    return Math.max(1, Math.round((Math.asin(down / radius) * radius) / this.face));
+  }
+
   /**
    * Size of the stage, canvas pixels for each of its pixels, and where the digits go.
    * The joints reach the edges only when `whole`: elsewhere there is text across them.
@@ -146,6 +157,7 @@ export class Drums {
   resize(width: number, height: number, ratio: number, box: Box, family: string, whole: boolean) {
     this.joints = whole ? { from: 0, to: height } : { from: box.top, to: box.top + box.height };
     this.size = { width: Math.round(width * ratio), height: Math.round(height * ratio) };
+    this.height = height;
     this.box = box;
     const digit = (box.width / DRUMS) * FILL * ratio;
     const room = 1 + ROOM * 2;
@@ -176,7 +188,7 @@ export class Drums {
     gl.uniform4f(shader.at("u_box"), box.left * scale, box.top * scale, box.width * scale, box.height * scale);
     gl.uniform2f(shader.at("u_joints"), this.joints.from * scale, this.joints.to * scale);
     // A plate is a drum with no end to its radius.
-    gl.uniform3f(shader.at("u_drum"), axis, Math.max(axis, size.height - axis) * (1.1 + progress * 6), box.height * FACE * scale);
+    gl.uniform3f(shader.at("u_drum"), axis, Math.max(axis, size.height - axis) * (ROUND + progress * 6), box.height * FACE * scale);
     gl.uniform1f(shader.at("u_seams"), 1 - progress);
     gl.uniform4f(shader.at("u_cell"), wide, cell.single * tall, wide, cell.double * tall);
     gl.uniform1fv(shader.at("u_position"), reels.map(({ position }) => position));

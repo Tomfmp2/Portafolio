@@ -6,6 +6,16 @@
   --naranja: #ff5a1f;
   --margen: clamp(1.1rem, 3.4vw, 3.25rem);
   --suave: cubic-bezier(0.22, 1, 0.36, 1);
+  /* What the bars of a phone take from the screen until they go away with the scroll. On a computer, nothing. */
+  --barras: calc(100lvh - 100svh);
+  --alto-escena: 100lvh;
+}
+
+/* Firefox leaves a line of a pixel uncovered over what is pinned between two of them, so there the stages start one higher. */
+@supports (-moz-appearance: none) {
+  :root {
+    --alto-escena: calc(100lvh + 1px);
+  }
 }
 
 @theme inline {
@@ -108,29 +118,37 @@ summary {
  * All the lengths come from lib/pace.ts.
  * Browsers without scroll timelines, and visitors who asked for less motion,
  * get the same worlds one below the other.
+ *
+ * A stage is as tall as the screen without the bars of the browser: any shorter, and when they go
+ * away the background of the page is seen under it. What has to be read or pressed stays --barras
+ * over its end, where they never cover it.
  */
 .mundo {
   position: relative;
-  height: 100svh;
+  height: 100lvh;
 }
 
 .escena {
   position: sticky;
-  top: 0;
-  height: 100svh;
+  top: calc(100lvh - var(--alto-escena));
+  height: var(--alto-escena);
   overflow: clip;
 }
 
+/* Where the links to a world go. It is also how lib/screen.ts measures the screen: with its border, all of it. */
 .ancla {
   position: absolute;
   top: 0;
+  box-sizing: border-box;
+  height: 100lvh;
+  border-bottom: var(--barras) solid transparent;
 }
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     /* A section starts long before its stage is seen: only the stage takes the pointer. */
     .mundo {
-      height: calc(100svh + var(--largo) + var(--salida));
+      height: calc(100lvh + var(--largo) + var(--salida));
       view-timeline: --mundo block;
       pointer-events: none;
     }
@@ -140,11 +158,11 @@ summary {
     }
 
     .mundo:last-of-type {
-      height: calc(100svh + var(--largo));
+      height: calc(100lvh + var(--largo));
     }
 
     .mundo + .mundo {
-      margin-top: calc(-100svh - var(--entrada));
+      margin-top: calc(-100lvh - var(--entrada));
     }
 
     .mundo + .mundo > .ancla {

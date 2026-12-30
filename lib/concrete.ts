@@ -6,7 +6,8 @@ import { coverageOf, measureField } from "./measure-field";
  * grain, the air bubbles, the joints of the formwork and the letters are worked out once on the
  * graphics card, and the worlds that share the wall only have to light it.
  *
- * Lengths are fractions of the height of the stage; y grows downwards.
+ * Lengths are fractions of the height of what is always in sight of the stage, a `unit`; y grows downwards.
+ * Under it the wall goes on, for when a phone hides the bars of its browser.
  */
 
 /** How far the letters stand out of the wall. */
@@ -35,13 +36,14 @@ export function tieHoles(aspect: number) {
 /** 1 on top of the letters and 0 on the wall. The slope between them is wide enough in pixels not to show teeth. */
 export const STANDING = `
 float standing(float d) {
-  float slope = max(0.0026, 2.8 / u_size.y);
+  float slope = max(0.0026, 2.8 / u_unit);
   return smoothstep(-slope, slope, d);
 }`;
 
 /** Random numbers, and the clouds made with them. Reading them compiles in a moment; working them out took seconds. */
 export const NOISE = `
 uniform vec2 u_size;
+uniform float u_unit;
 uniform sampler2D u_letters;
 uniform sampler2D u_chance;
 vec4 chance(ivec2 cell) { return texelFetch(u_chance, cell & ${CHANCE - 1}, 0); }
@@ -89,8 +91,8 @@ float bubbles(vec2 p, float amount) {
 }
 
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
-  float d = texture(u_letters, p * vec2(u_size.y / u_size.x, 1.0)).r;
+  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_unit;
+  float d = texture(u_letters, p * u_unit / u_size).r;
   // The edge of a cast is never perfect.
   d += (noise(p * 46.0) - 0.5) * 0.0016 + (noise(p * 120.0) - 0.5) * 0.0005;
 
@@ -125,9 +127,9 @@ float height(ivec2 at) {
 
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size.y;
+  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_unit;
   vec4 mould = texelFetch(u_mould, at, 0);
-  vec2 slope = vec2(height(at + ivec2(1, 0)) - height(at - ivec2(1, 0)), height(at - ivec2(0, 1)) - height(at + ivec2(0, 1))) * u_size.y * 0.5;
+  vec2 slope = vec2(height(at + ivec2(1, 0)) - height(at - ivec2(1, 0)), height(at - ivec2(0, 1)) - height(at + ivec2(0, 1))) * u_unit * 0.5;
   float raised = standing(mould.g);
   vec2 form = formwork(p);
   float open = 1.0 - raised;
@@ -139,7 +141,7 @@ void main() {
   float drip = smoothstep(0.42, 0.85, noise(vec2(p.x * 62.0, p.y * 1.1)) * 0.65 + noise(vec2(p.x * 210.0, p.y * 2.6)) * 0.35);
   float below = 0.0;
   for (int i = 1; i <= 8; i++) {
-    float above = texture(u_letters, (p - vec2(0.0, float(i) * 0.02)) * vec2(u_size.y / u_size.x, 1.0)).r;
+    float above = texture(u_letters, (p - vec2(0.0, float(i) * 0.02)) * u_unit / u_size).r;
     below = max(below, smoothstep(-0.002, 0.004, above) * (1.0 - float(i) / 9.0));
   }
   tone -= open * below * drip * 0.17;
@@ -158,6 +160,8 @@ export class Concrete {
   relief: WebGLTexture | null = null;
   slope: WebGLTexture | null = null;
   size: Size = { width: 0, height: 0 };
+  /** Pixels of each length. */
+  unit = 1;
   readonly chance: WebGLTexture;
   private readonly gl: WebGL2RenderingContext;
   private readonly mouldShader: Shader;
@@ -185,9 +189,10 @@ export class Concrete {
     this.chance = chanceTexture(gl);
   }
 
-  /** Starts to cast a wall of this size. `draw` paints the word in black on the canvas it is given; without it the wall is bare. */
-  cast(size: Size, draw?: (pen: CanvasRenderingContext2D, width: number, height: number) => void) {
+  /** Starts to cast a wall of this size, with so many pixels in each `unit`. `draw` paints the word in black on the canvas it is given; without it the wall is bare. */
+  cast(size: Size, unit: number, draw?: (pen: CanvasRenderingContext2D, width: number, height: number) => void) {
     const order = ++this.order;
+    this.unit = unit;
     if (!draw) {
       this.measuring = false;
       return this.prepare(size, { width: 1, height: 1 }, new Float32Array([-1]));
@@ -238,6 +243,7 @@ export class Concrete {
     bind(gl, shader, "u_chance", this.chance, 1);
     if (!moulding) bind(gl, shader, "u_mould", this.mould, 2);
     gl.uniform2f(shader.at("u_size"), width, height);
+    gl.uniform1f(shader.at("u_unit"), this.unit);
     const from = Math.floor((height * (this.strip % STRIPS)) / STRIPS);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, from, width, Math.ceil(height / STRIPS) + 1);

@@ -16,6 +16,7 @@ import { Solver } from "@/lib/feria/solver";
 import { everyFrame } from "@/lib/frames";
 import { ORB, orbRadius } from "@/lib/ocap/evening";
 import { PACE, paceOf } from "@/lib/pace";
+import { screenOf } from "@/lib/screen";
 import { Steady } from "@/lib/steady";
 import { fill } from "@/lib/text";
 import { anybody } from "../fonts";
@@ -61,9 +62,9 @@ const CLOUD_AT = 0.26;
 
 const draw3 = () => Array.from({ length: 3 }, () => Math.floor(Math.random() * 10));
 
-/** Where the lamps hang, in half heights of the stage from its middle, and how big they are. */
-function lampsIn(box: HTMLElement, buttons: HTMLElement) {
-  const stage = box.getBoundingClientRect(), half = stage.height / 2;
+/** Where the lamps hang, in half heights of what is always in sight of the stage from its middle, and how big they are. */
+function lampsIn(box: HTMLElement, buttons: HTMLElement, clear: number) {
+  const stage = box.getBoundingClientRect(), half = clear / 2;
   const places = Array.from(buttons.children, (button) => button.getBoundingClientRect());
   return {
     spots: places.map(({ left, top, width, height }) => ({ x: (left + width / 2 - stage.left - stage.width / 2) / half, y: 1 - (top + height / 2 - stage.top) / half })),
@@ -71,12 +72,12 @@ function lampsIn(box: HTMLElement, buttons: HTMLElement) {
   };
 }
 
-/** Where the next world is going to write its first answer, in half heights of the stage. */
-function answerBox(next: Element | null | undefined, width: number, height: number): Box | null {
+/** Where the next world is going to write its first answer, in the same half heights. */
+function answerBox(next: Element | null | undefined, width: number, clear: number): Box | null {
   const place = next?.querySelector<HTMLElement>("[data-cifras]");
   if (!place?.offsetWidth) return null;
   const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = place;
-  const half = height / 2;
+  const half = clear / 2;
   return { left: (left - width / 2) / half, top: top / half - 1, width: offsetWidth / half, height: offsetHeight / half };
 }
 
@@ -130,7 +131,8 @@ export default function Feria() {
   useEffect(() => {
     const el = canvas.current;
     const box = stage.current;
-    if (!near || !el || !box || !lamps.current) return;
+    const world = section.current;
+    if (!near || !el || !box || !world || !lamps.current) return;
     const buttons = lamps.current;
     const gl = el.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
     if (!gl || !Concrete.possible(gl)) return setFlat(true);
@@ -159,13 +161,14 @@ export default function Feria() {
     const build = async () => {
       const own = ++order;
       const { clientWidth: width, clientHeight: height } = box;
+      const { clear } = screenOf(world);
       const ratio = Math.min(Math.max(devicePixelRatio, MIN_RATIO), Math.sqrt(MAX_PIXELS / (width * height)));
-      const aspect = width / height;
-      const floor = foot.current ? (foot.current.offsetTop / height) * 2 - 1 : 0.6;
+      const aspect = width / clear;
+      const floor = foot.current ? (foot.current.offsetTop / clear) * 2 - 1 : 0.6;
       set = { aspect, floor: floor - 0.07, family: getComputedStyle(box).getPropertyValue("--font-anybody").split(",")[0] };
-      wall.cast({ width: Math.round(width * ratio), height: Math.round(height * ratio) });
-      show.fit(set, { y: 1 - ORB.y * 2, radius: orbRadius(aspect) * 2 }, lampsIn(box, buttons));
-      const answer = answerBox(section.current?.nextElementSibling, width, height);
+      wall.cast({ width: Math.round(width * ratio), height: Math.round(height * ratio) }, clear * ratio);
+      show.fit(set, clear / height, { y: 1 - ORB.y * 2, radius: orbRadius(aspect) * 2 }, lampsIn(box, buttons, clear));
+      const answer = answerBox(world.nextElementSibling, width, clear);
       const pictures: Picture[] = [{ act: "title" }, { act: "ride" }, { act: "raffle", digits }];
       if (answer) pictures.push({ act: "answer", digits: FIRST_ANSWER, box: answer });
       // One at a time: painting them all at once would hold up the scroll.
@@ -230,8 +233,8 @@ export default function Feria() {
   };
 
   const inside = (event: PointerEvent) => {
-    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - left, y: event.clientY - top, width, height };
+    const { left, top, width } = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - left, y: event.clientY - top, width, height: screenOf(section.current!).clear };
   };
   const launch = ({ x, y, width, height }: ReturnType<typeof inside>) => {
     scene.current.show?.sky.aim((x * 2 - width) / height, Math.min(0.78, Math.max(-0.35, 1 - (y / height) * 2)));

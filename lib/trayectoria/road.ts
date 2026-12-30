@@ -30,8 +30,11 @@ type Texture = keyof typeof UNITS;
 
 /** The world in the water is seen blurred: a third of the pixels are enough. */
 const WATER = 3;
-/** Metres to the car under which it takes up the whole screen. */
-const HIDES_ALL = 0.42;
+/**
+ * Metres of the car that nothing can be seen through: to each side, where its bodywork is, that much further than its plate, and
+ * over the road. While there is nothing else in sight, it takes up the whole screen.
+ */
+const HIDES_ALL = { side: 0.41, further: 0.15, top: 0.88 };
 /** Dawn at which the last lamp of the town goes out, and how far down the horizon has to be for the trees to be out of sight. */
 const TOWN_ASLEEP = 0.86;
 const OUT_OF_SIGHT = 1.5;
@@ -375,7 +378,9 @@ export class Road {
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, numbers);
 
     // Against the plate there is nothing else to be seen; and on the way to the sun the road ends up out of sight.
-    const alone = ahead < HIDES_ALL;
+    const beside = ((stage.width / 2) * (ahead + HIDES_ALL.further)) / view.focal + Math.abs(aside);
+    const above = view.eyes + (view.horizon * ahead) / view.focal;
+    const alone = beside < HIDES_ALL.side && above < HIDES_ALL.top;
     const flying = view.horizon > stage.height;
     if (!alone && !flying) {
       const below = stage.height - view.horizon;

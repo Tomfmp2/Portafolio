@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { screenOf } from "@/lib/screen";
 
 /**
  * Reports how far a world has been scrolled, in screens: 0 when its top reaches
@@ -22,9 +23,7 @@ export function useTravel(section: RefObject<HTMLElement | null>, onTravel: (scr
     let visible = false;
     const read = () => {
       frame = 0;
-      const stage = el.firstElementChild?.nextElementSibling ?? el;
-      // A stage is as tall as the screen without the bars of the browser, unless what it holds needs more.
-      const height = Math.min(stage.clientHeight || innerHeight, innerHeight);
+      const { whole: height } = screenOf(el);
       const { top, bottom } = el.getBoundingClientRect();
       const covered = el.offsetHeight > height + 2 ? height - 2 : 0;
       report.current(-top / height, visible && bottom > covered);

@@ -16,11 +16,11 @@ export const PACE = {
   contacto: { opens: 1.9, stays: 2.4 },
 } satisfies Record<WorldId, { opens: number; stays: number }>;
 
-const svh = (screens: number) => `${Math.round(screens * 100)}svh`;
+const lvh = (screens: number) => `${Math.round(screens * 100)}lvh`;
 
 /** The same, for the style sheets: see .mundo in app/globals.css. The last world waits while the next one opens. */
 export function paceOf(id: WorldId) {
   const { opens, stays } = PACE[id];
   const next = WORLDS[WORLDS.indexOf(id) + 1];
-  return { "--entrada": svh(opens), "--largo": svh(stays), "--salida": svh(next ? PACE[next].opens : 0) } as CSSProperties;
+  return { "--entrada": lvh(opens), "--largo": lvh(stays), "--salida": lvh(next ? PACE[next].opens : 0) } as CSSProperties;
 }

@@ -17,7 +17,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-top: 2svh;
+  padding: 2svh 0 var(--barras);
   background: #f7b200;
   isolation: isolate;
 }

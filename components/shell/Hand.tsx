@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { screenOf } from "@/lib/screen";
 import css from "./hand.module.css";
 
 /** Milliseconds that the hint is over a thing where there is no pointer to go with. */
 const SAID_MS = 4200;
-/** On a touch screen it is said over the middle of the thing, or at the part of its height that the thing asks for. One that says "no" already has a label. */
+/**
+ * On a touch screen it is said over the middle of the thing, or at the part of its height that the thing asks for. One that says "no"
+ * already has a label. What fills the stage goes on under the bars of the browser, and that part does not count.
+ */
 const spotOf = (thing: HTMLElement) => {
   const { left, top, width, height } = thing.getBoundingClientRect();
-  return { x: left + width / 2, y: top + height * Number(thing.dataset.manoAlto ?? 0.5), width };
+  const world = thing.closest("section");
+  const seen = world ? Math.min(height, screenOf(world).clear) : height;
+  return { x: left + width / 2, y: top + seen * Number(thing.dataset.manoAlto ?? 0.5), width };
 };
 /** With less room than this at its right, in pixels, it goes to the left of the pointer. */
 const ROOM = 260;

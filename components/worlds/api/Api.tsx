@@ -184,6 +184,7 @@ export default function Api() {
       const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height)));
       const family = getComputedStyle(box).getPropertyValue("--font-anybody").split(",")[0];
       drums.resize(width, height, ratio, { left, top, width: offsetWidth, height: offsetHeight }, family, getComputedStyle(labels.current!).display === "grid");
+      reels.forEach((reel) => { reel.below = drums.below; });
       to = placesOf(section.current?.nextElementSibling) ?? { left, top, width: offsetWidth, height: offsetHeight };
       scene.current.stale = true;
     };

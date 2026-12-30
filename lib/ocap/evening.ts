@@ -1,8 +1,8 @@
 import type { Light } from "./wall";
 
-/** Where the orb waits for the next world, in heights of the stage from the top, and how far from the wall it is, in radii. */
+/** Where the orb waits for the next world, in heights of what is always in sight from the top, and how far from the wall it is, in radii. */
 export const ORB = { y: 0.62, away: 1.25 };
-/** Radius of the orb on a stage of this aspect. */
+/** Radius of the orb, in the same heights, when this is the aspect of what is always in sight. */
 export const orbRadius = (aspect: number) => Math.min(0.092, aspect * 0.13);
 
 type Triple = readonly [number, number, number];
@@ -32,7 +32,7 @@ const REACH = 0.12;
 /** Hours between which the sun goes back to its own way, and nobody can hold it any more. */
 const LET_GO = { from: 0.24, to: 0.42 };
 
-/** Direction to a sun that is where the pointer is, a little behind it. Lengths are in heights of the stage. */
+/** Direction to a sun that is where the pointer is, a little behind it. Lengths are in heights of what is always in sight. */
 export function sunAt(pointer: { x: number; y: number } | null, aspect: number, before: Triple | null): Triple | null {
   if (!pointer) return before;
   const [x, y] = [pointer.x - aspect / 2, pointer.y - 0.415];
