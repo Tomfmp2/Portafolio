@@ -37,7 +37,7 @@ Vercel publica lo que llega a `main` e instala con pnpm. Si cambia una dependenc
 
 ## Cómo está hecho
 
-Next.js 16, React 19, TypeScript estricto y CSS Modules. Los dibujos usan WebGL2 directamente, sin Three.js ni librerías de animación: cada sección necesita pocos sombreadores muy concretos, y así la página abre con 461 KB.
+Next.js 16, React 19, TypeScript estricto y CSS Modules. Los dibujos usan WebGL2 directamente, sin Three.js ni librerías de animación: cada sección necesita pocos sombreadores muy concretos, y así la portada completa baja 329 KB.
 
 **El texto es HTML.** Los lienzos solo dibujan. Sin WebGL, o si algo falla, cada sección tiene una versión plana con el mismo contenido. Con `prefers-reduced-motion` nada se mueve solo y las secciones van una debajo de otra. Los controles se alcanzan con el teclado, y la sección que los tiene aparece sola.
 
@@ -60,7 +60,7 @@ Versión de producción servida en local, sin red de por medio, en Chrome y con 
 | | 928 × 885 | 390 × 760, densidad 2 |
 | --- | --- | --- |
 | Contenido principal (LCP) | 240 ms | 212 ms |
-| Peso al abrir | 461 KB | 461 KB |
+| Peso hasta ver la portada completa | 329 KB | 329 KB |
 | Peso de la página entera | 1,2 MB | 1,2 MB |
 | 95 de cada 100 cuadros, ya cargada | 16,8 ms o menos | 16,8 ms o menos |
 | El peor cuadro, ya cargada | 33 ms | 33 ms |
