@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 
 export const FIELDS = ["name", "message", "email"] as const;
 export type Field = (typeof FIELDS)[number];
@@ -13,8 +13,12 @@ const VALID: Record<Field, (value: string) => boolean> = {
   email: (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
 };
 
+const never = () => () => {};
+
 /** Sends the contact form. `wrong` has the fields to correct, and `sent` what was delivered. */
 export function useMessage() {
+  /** Before this code arrives, the browser would send the form by itself, and leave what was written in the address of the page. */
+  const ready = useSyncExternalStore(never, () => true, () => false);
   const [status, setStatus] = useState<Status>("idle");
   const [wrong, setWrong] = useState<Field[]>([]);
   const [sent, setSent] = useState<Record<Field, string> | null>(null);
@@ -54,5 +58,5 @@ export function useMessage() {
     if (status !== "sending") setStatus("idle");
   };
 
-  return { status, wrong, sent, submit, correct };
+  return { ready, status, wrong, sent, submit, correct };
 }

@@ -52,7 +52,7 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 export default function Contacto() {
   const { t: { contacto } } = useLanguage();
   const { form: copy } = contacto;
-  const { status, wrong, sent, submit, correct } = useMessage();
+  const { ready, status, wrong, sent, submit, correct } = useMessage();
   const still = useMedia(REDUCED_MOTION);
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -307,7 +307,7 @@ export default function Contacto() {
               {field("email", copy.reply, (props) => <input type="email" maxLength={200} autoComplete="email" {...props} />)}
               <input className={css.trampa} type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden="true" />
               <div className={css.envio}>
-                <button type="submit" disabled={status === "sending"}>{status === "sending" ? copy.sending : copy.send}</button>
+                <button type="submit" disabled={!ready || status === "sending"}>{status === "sending" ? copy.sending : copy.send}</button>
                 <p id="contacto-aviso" role="status">
                   {wrong.length > 0 && copy[wrong[0]].missing}
                   {status === "sent" && sent && fill(copy.sent, { email: sent.email })}
