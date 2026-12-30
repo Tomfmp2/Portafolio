@@ -248,8 +248,8 @@ export default function Api() {
   };
   const release = () => reels.forEach((reel) => reel.hold(0));
 
-  const digits = new Intl.NumberFormat(lang, { maximumSignificantDigits: 2 });
   const labelsOf = ({ status, question, seat, free, margin, trip, server }: Reply) => {
+    const digits = new Intl.NumberFormat(lang, { maximumSignificantDigits: 2 });
     const values = { seat, next, free: free.length, margin: digits.format(margin ?? 0), seconds: wait, trip: Math.round(trip), server: digits.format(server) };
     const { says, hints } = api;
     const [said, hint] =

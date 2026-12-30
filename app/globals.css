@@ -40,10 +40,14 @@ html {
 }
 
 /*
- * Until the page is open (lib/calm.ts), it only asks for the letters of the cover and of the world that comes
- * after it: the rest would make them wait.
+ * Until the page is open (lib/calm.ts), it only asks for the letters of the cover. Then come the ones of the world
+ * after it, and when they are here, the rest: nobody waits for what is not going to be seen yet.
  */
 :root:not([data-abierta]) .mundo {
+  --font-plex: initial;
+}
+
+:root:not([data-abierta="del todo"]) .mundo {
   --font-anybody: initial;
   --font-barlow: initial;
   --font-overpass: initial;

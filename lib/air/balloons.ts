@@ -111,6 +111,15 @@ const LIVELY = { air: 0.1, pixels: 40 };
 /** How much taller than its font a letter is printed: the style sheet decides it, for the screens that are tall. */
 const stretchOf = (span?: HTMLElement) => (span && parseFloat(getComputedStyle(span).getPropertyValue("--estira"))) || 1;
 
+/** Those who inflate the letters. */
+function hire(): Helper<Order, Answer>[] {
+  const crew = Math.max(1, Math.min(MAX_HELPERS, (navigator.hardwareConcurrency || 2) - 1));
+  return Array.from({ length: crew }, () => new Helper(new Worker(new URL("./inflate.worker.ts", import.meta.url), { type: "module" }), work));
+}
+
+/** The first ones are called as soon as there is a page: their code is one more download, and it can come while the rest gets ready. */
+let early = typeof window === "undefined" ? null : hire();
+
 export class Balloons {
   readonly bodies = new Bodies();
   private renderer: BalloonRenderer;
@@ -138,8 +147,8 @@ export class Balloons {
 
   constructor(private canvas: HTMLCanvasElement, private options: BalloonOptions) {
     this.renderer = new BalloonRenderer(canvas);
-    const crew = Math.max(1, Math.min(MAX_HELPERS, (navigator.hardwareConcurrency || 2) - 1));
-    this.helpers = Array.from({ length: crew }, () => new Helper(new Worker(new URL("./inflate.worker.ts", import.meta.url), { type: "module" }), work));
+    this.helpers = early ?? hire();
+    early = null;
   }
 
   /** Replaces the text. Letters that were already there travel to their new place. */
@@ -148,7 +157,7 @@ export class Balloons {
     const start = performance.now();
     const chars = spans.map((span) => span.textContent ?? "");
     this.stretch = stretchOf(spans[0]);
-    const glyphs = await Promise.all(chars.map((char) => this.glyph(char)));
+    const [glyphs] = await Promise.all([Promise.all(chars.map((char) => this.glyph(char))), this.renderer.compiled()]);
     if (turn !== this.writes) return;
     const spare = this.letters.filter((letter) => !letter.leaving);
     const first = this.letters.length === 0;

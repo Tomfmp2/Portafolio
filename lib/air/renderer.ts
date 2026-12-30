@@ -182,24 +182,31 @@ const SHADOW_SCALE = 1 / 5;
 /** A whole letter turns around its centre. */
 const WHOLE = [0, 0, 0] as const;
 
+/** Sends a program to be compiled. The page stops if it asks for anything of it before it is `done`. */
 function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+  const shaders = ([[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const).map(([type, source]) => {
     const shader = gl.createShader(type);
     if (!shader) throw new Error("WebGL2 no pudo crear un shader");
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
     gl.attachShader(program, shader);
-  }
+    return shader;
+  });
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "program");
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  /** Whether it can be used. A device that does not say how it goes is asked when everything else is ready. */
+  const done = () => {
+    if (parallel && !gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return false;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(shaders.map((shader) => gl.getShaderInfoLog(shader)).join(" ") || (gl.getProgramInfoLog(program) ?? "program"));
+    return true;
+  };
   const locations = new Map<string, WebGLUniformLocation | null>();
   const at = (name: string) => {
     if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name));
     return locations.get(name) ?? null;
   };
-  return { program, at };
+  return { program, at, done };
 }
 
 interface Target {
@@ -229,6 +236,12 @@ export class BalloonRenderer {
     this.blur = compile(gl, SCREEN_VERTEX, BLUR_FRAGMENT);
     this.wall = compile(gl, SCREEN_VERTEX, WALL_FRAGMENT);
     this.empty = gl.createVertexArray();
+  }
+
+  /** Resolves when it can draw. The four programs are compiled at the same time, while the page does something else. */
+  async compiled() {
+    const programs = [this.letter, this.caster, this.blur, this.wall];
+    while (!programs.every(({ done }) => done())) await new Promise(requestAnimationFrame);
   }
 
   upload(skin: Skin): GlyphBuffers {

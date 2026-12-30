@@ -97,13 +97,14 @@ export default function Air() {
       if (!alive) return;
       try {
         made = new Balloons(surface, { weight: WEIGHT, family, ink: INK, wall: WALL, paints: PAINTS, still, onReport: setReport });
+        fitScreen();
+        await made.write(letters());
       } catch {
         // No WebGL2: the printed name stays, which is a finished cover on its own.
         return openPage();
       }
-      fitScreen();
-      await made.write(letters());
-      openPage();
+      // What is further down gets ready once the balloons have been seen.
+      requestAnimationFrame(() => setTimeout(openPage));
       if (!alive) return;
       toy.current = made;
       made.show(shown.current);
