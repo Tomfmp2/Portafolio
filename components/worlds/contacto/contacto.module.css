@@ -6,7 +6,7 @@ section.mundo {
 
 div.escena {
   height: auto;
-  min-height: 100lvh;
+  min-height: var(--alto-escena);
   color: var(--tinta);
 }
 
@@ -14,7 +14,7 @@ div.escena {
   position: relative;
   display: grid;
   grid-template-rows: minmax(var(--palabra), 1fr) auto;
-  min-height: 100lvh;
+  min-height: var(--alto-escena);
   --palabra: 7rem;
   padding: 4.2rem var(--margen) calc(2.2rem + var(--barras));
   background: var(--naranja);

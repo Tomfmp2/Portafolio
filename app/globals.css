@@ -8,6 +8,14 @@
   --suave: cubic-bezier(0.22, 1, 0.36, 1);
   /* What the bars of a phone take from the screen until they go away with the scroll. On a computer, nothing. */
   --barras: calc(100lvh - 100svh);
+  --alto-escena: 100lvh;
+}
+
+/* Firefox leaves a line of a pixel uncovered over what is pinned between two of them, so there the stages start one higher. */
+@supports (-moz-appearance: none) {
+  :root {
+    --alto-escena: calc(100lvh + 1px);
+  }
 }
 
 @theme inline {
@@ -122,8 +130,8 @@ summary {
 
 .escena {
   position: sticky;
-  top: 0;
-  height: 100lvh;
+  top: calc(100lvh - var(--alto-escena));
+  height: var(--alto-escena);
   overflow: clip;
 }
 
