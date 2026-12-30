@@ -127,7 +127,7 @@
   .rotulos {
     top: 61svh;
     display: block;
-    font-size: 1.32rem;
+    font-size: clamp(1.15rem, 5.75vw, 1.32rem);
   }
 
   .rotulos p {
@@ -145,11 +145,32 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 1.1rem;
-    font-size: 0.95rem;
+    font-size: clamp(0.88rem, 4.25vw, 0.95rem);
   }
 
   .otras > * {
     margin: 0 0 0 -0.4rem;
+  }
+}
+
+/* On a phone that is held upright the links go after the answer, however many lines it takes, and on a short one the digits leave them room. */
+@media (max-width: 820px) and (max-aspect-ratio: 1/1) {
+  .tambor {
+    --respuesta: min(61svh, 100svh - 14.5rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: var(--respuesta) var(--margen) calc(3.4svh + var(--barras));
+  }
+
+  .numero {
+    height: calc(var(--respuesta) - 16svh);
+  }
+
+  .rotulos,
+  .otras {
+    position: relative;
+    inset: auto;
   }
 }
 
