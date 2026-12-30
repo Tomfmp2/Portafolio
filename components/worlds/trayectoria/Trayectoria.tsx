@@ -13,6 +13,7 @@ import { opened } from "@/lib/calm";
 import { downloadAhead } from "@/lib/download";
 import { everyFrame } from "@/lib/frames";
 import { PACE, paceOf } from "@/lib/pace";
+import { screenOf } from "@/lib/screen";
 import { Steady } from "@/lib/steady";
 import { DAWN, Drive, TOWARDS_SUN, closestStop, gapAt, screensOf } from "@/lib/trayectoria/drive";
 import { FILES } from "@/lib/trayectoria/files";
@@ -37,7 +38,7 @@ const HANDOVER = [0.86, 0.96];
 const FREED = 0.3;
 /** Milliseconds that the exhaust goes on smoking after the last thing that the visitor did, and between two drawings meanwhile. */
 const IDLE = { lasts: 25_000, every: 32 };
-/** Part of the height of the stage at which the road has nothing written on it. */
+/** Part of the height of what is always in sight at which the road has nothing written on it. */
 const EMPTY_ROAD = 0.91;
 /** Part of the way to the sun after which the sky is so light that the header has to be dark. */
 const DAZZLED = 0.21;
@@ -92,22 +93,25 @@ export default function Trayectoria() {
   useEffect(() => {
     const el = canvas.current;
     const box = stage.current;
-    if (!near || !el || !box) return;
+    const world = section.current;
+    if (!near || !el || !box || !world) return;
     const family = getComputedStyle(box).getPropertyValue("--font-overpass").split(",")[0];
     // The world before this one is a plate that fills the screen: here it turns out to be on a car.
-    const before = section.current?.previousElementSibling?.querySelector<HTMLElement>(".escena > :first-child");
+    const before = world.previousElementSibling?.querySelector<HTMLElement>(".escena > :first-child");
     let road: Road | null = null;
     let stop = () => {};
     let last = 0;
     let drawn = 0;
     let cancelled = false;
     let size: Stage | null = null;
+    let clear = 1;
     let first = true;
     let stamped = "";
 
     const place = () => {
       const { clientWidth: width, clientHeight: height } = box;
       size = { width, height, ratio: Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height))) };
+      clear = screenOf(world).clear;
       scene.current.stale = true;
     };
 
@@ -117,7 +121,7 @@ export default function Trayectoria() {
       const state = scene.current;
       if (!road?.ready || !size || (!state.visible && !state.stale)) return;
       const { width, height } = size;
-      const driver = driverView(width, height);
+      const driver = driverView(width, clear);
       if (first || still) {
         drive.settle();
         springs.settle();
@@ -138,7 +142,7 @@ export default function Trayectoria() {
       state.stale = false;
       drawn = now;
 
-      const plate = plateFor(width, height);
+      const plate = plateFor(width, height, clear);
       const letters = before?.dataset.placa ?? "";
       const sign = `${letters} ${width} ${height}`;
       if (sign !== stamped) {
@@ -181,7 +185,7 @@ export default function Trayectoria() {
     const fonts = [`800 100px ${family}`, `700 100px ${lettering}`, `600 100px ${lettering}`];
     Promise.all(fonts.map((font) => document.fonts.load(font, "TOM027"))).catch(() => undefined).then(() => {
       if (cancelled) return;
-      road = Road.create(el, family, marksFrom(1).map(({ word }) => word), lengthFor(driverView(box.clientWidth, box.clientHeight).near));
+      road = Road.create(el, family, marksFrom(1).map(({ word }) => word), lengthFor(driverView(box.clientWidth, screenOf(world).clear).near));
       if (!road) return setFlat(true);
       road.onPainted = () => { scene.current.stale = true; };
       watcher.observe(box);

@@ -16,13 +16,13 @@ export interface View {
 /** The crest is past the words of a stop and the car that waits behind them, in lengths of `near`. */
 const CREST_AT = 6.4;
 
-/** The first word of a stop goes from side to side at the bottom of the screen, whatever its shape. */
-export function driverView(width: number, height: number): View & { near: number } {
-  const tall = height > width;
-  const horizon = height * (tall ? 0.42 : 0.4);
-  const below = height * (tall ? 0.94 : 0.965) - horizon;
+/** The first word of a stop goes from side to side at the bottom of what is always in sight, `clear`, whatever its shape. */
+export function driverView(width: number, clear: number): View & { near: number } {
+  const tall = clear > width;
+  const horizon = clear * (tall ? 0.42 : 0.4);
+  const below = clear * (tall ? 0.94 : 0.965) - horizon;
   const lane = Math.min(width * (tall ? 0.94 : 0.9), below * 2.75);
-  const focal = tall ? width * 1.15 : height * 0.92;
+  const focal = tall ? width * 1.15 : clear * 0.92;
   const near = (LANE * focal) / lane;
   return { focal, horizon, eyes: (below * near) / focal, crest: near * CREST_AT, near };
 }
@@ -69,7 +69,7 @@ export const plateMoved = ({ up, pitch, roll, drift }: Posture) => ({
 
 /** The plate of the last world, on the car: half its width, in metres, and the narrowest that it can be for its height. */
 const PLATE = { wide: 0.148, wideWhenTall: 0.095, narrowest: 0.885 };
-/** On a tall screen the letters are over the middle: how far down their centre is, in heights of the screen. */
+/** On a tall screen the letters are over the middle: how far down their centre is, in `clear` heights (lib/screen.ts). */
 const LETTERS_AT = 0.425;
 
 export interface Plate {
@@ -82,11 +82,11 @@ export interface Plate {
 }
 
 /** The car only takes the part of the plate where its letters are: a screen may be much taller than any plate. */
-export function plateFor(width: number, height: number): Plate {
+export function plateFor(width: number, height: number, clear: number): Plate {
   const tall = height > width;
   const x = tall ? PLATE.wideWhenTall : PLATE.wide;
   const kept = Math.min(height, width / PLATE.narrowest);
-  const middle = tall ? Math.max(kept / 2, Math.min(height - kept / 2, height * LETTERS_AT)) : height / 2;
+  const middle = tall ? Math.max(kept / 2, Math.min(height - kept / 2, clear * LETTERS_AT)) : height / 2;
   return { x, y: (x * kept) / width, raised: ((height / 2 - middle) * 2 * x) / width, rows: tall ? 2 : 1 };
 }
 

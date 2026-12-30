@@ -27,6 +27,8 @@ export class Reel {
   private shown: Face;
   private next: Face;
   private goal = 0;
+  /** Faces that are still in sight below the one in front when it stops. There can be nothing on them. */
+  below = 1;
   /** Where the hand of the visitor holds it, in faces. */
   private held = 0;
   private lean = 0;
@@ -71,7 +73,7 @@ export class Reel {
   /** Stops on this face as soon as it can. */
   land(face: Face) {
     this.next = face;
-    this.goal = Math.ceil(this.turn + BRAKING);
+    this.goal = Math.ceil(this.turn + BRAKING) + this.below - 1;
     this.state = "landing";
   }
 
@@ -100,7 +102,7 @@ export class Reel {
     if (index === 0) return this.shown;
     const under = this.shown.below?.paper ?? this.shown.paper;
     if (index < 0) return { digit: null, paper: under };
-    if (this.state === "landing" && index >= this.goal - 1) {
+    if (this.state === "landing" && index >= this.goal - this.below) {
       if (index === this.goal) return this.next;
       return { digit: null, paper: index > this.goal ? this.next.paper : (this.next.below?.paper ?? this.next.paper) };
     }

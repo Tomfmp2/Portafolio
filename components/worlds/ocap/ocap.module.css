@@ -60,7 +60,7 @@
   --enlace: 13rem;
   position: absolute;
   right: calc(var(--margen) + var(--enlace));
-  bottom: 5.5svh;
+  bottom: calc(5.5svh + var(--barras));
   left: var(--margen);
   display: grid;
   /* A field is as wide as its letters want: they have no say in the column. */
@@ -158,7 +158,7 @@
 .codigo {
   position: absolute;
   right: var(--margen);
-  bottom: 5.5svh;
+  bottom: calc(5.5svh + var(--barras));
   color: inherit;
   font-size: 0.95rem;
   text-underline-offset: 0.25em;
@@ -167,13 +167,13 @@
 @media (max-width: 700px) {
   .pie {
     --enlace: 0rem;
-    bottom: 8.5svh;
+    bottom: calc(8.5svh + var(--barras));
     font-size: 1.4rem;
   }
 
   .codigo {
     right: auto;
-    bottom: 2.6svh;
+    bottom: calc(2.6svh + var(--barras));
     left: var(--margen);
     font-size: 0.9rem;
   }
@@ -198,13 +198,13 @@
     .escena:not([data-plana]) .muro {
       animation: descubre step-end backwards;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain var(--entrada);
+      animation-range: contain 0% contain var(--entrada);
     }
 
     .escena[data-plana] .muro {
       animation: sube cubic-bezier(0.3, 0, 0.35, 1) both;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain var(--entrada);
+      animation-range: contain 0% contain var(--entrada);
     }
 
     .pie,
@@ -213,7 +213,7 @@
       animation-timeline: --mundo;
       animation-range:
         contain calc(var(--entrada) * 0.7) contain calc(var(--entrada) * 0.96),
-        contain calc(var(--largo) - 18svh) contain calc(var(--largo) + 8svh);
+        contain calc(var(--largo) - 18lvh) contain calc(var(--largo) + 8lvh);
     }
   }
 }
@@ -228,7 +228,7 @@
 }
 
 @keyframes sube {
-  from { transform: translateY(100svh); }
+  from { transform: translateY(100%); }
 }
 
 @keyframes descubre {

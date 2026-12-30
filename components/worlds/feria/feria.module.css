@@ -88,7 +88,7 @@
 
 .pie {
   position: absolute;
-  bottom: 5.5svh;
+  bottom: calc(5.5svh + var(--barras));
   left: var(--margen);
   display: grid;
   align-items: end;
@@ -116,7 +116,7 @@
 .accion {
   position: absolute;
   right: var(--margen);
-  bottom: 5.5svh;
+  bottom: calc(5.5svh + var(--barras));
   display: grid;
   justify-items: end;
   align-items: end;
@@ -191,7 +191,7 @@
 
 .plano {
   position: absolute;
-  inset: 11svh var(--margen) 24svh;
+  inset: 11svh var(--margen) calc(24svh + var(--barras));
   display: grid;
   align-content: center;
   gap: 2.5svh;
@@ -255,14 +255,14 @@
 
   .pie {
     right: var(--margen);
-    bottom: calc(3.4svh + 4.6rem);
+    bottom: calc(3.4svh + 4.6rem + var(--barras));
     width: auto;
     font-size: clamp(1.2rem, 5.6vw, 1.7rem);
   }
 
   .accion {
     right: auto;
-    bottom: 3.4svh;
+    bottom: calc(3.4svh + var(--barras));
     left: var(--margen);
     justify-items: start;
   }
@@ -277,7 +277,7 @@
 
   .pie {
     right: auto;
-    bottom: 4svh;
+    bottom: calc(4svh + var(--barras));
     width: 62vw;
     font-size: 1.1rem;
   }
@@ -289,7 +289,7 @@
 
   .accion {
     right: var(--margen);
-    bottom: 4svh;
+    bottom: calc(4svh + var(--barras));
     left: auto;
   }
 

@@ -1,12 +1,12 @@
 /* Nothing comes after it, so on a small screen it can be longer than the others: the end of the scroll shows its end. */
 section.mundo {
   height: auto;
-  min-height: 100svh;
+  min-height: 100lvh;
 }
 
 div.escena {
   height: auto;
-  min-height: 100svh;
+  min-height: 100lvh;
   color: var(--tinta);
 }
 
@@ -14,9 +14,9 @@ div.escena {
   position: relative;
   display: grid;
   grid-template-rows: minmax(var(--palabra), 1fr) auto;
-  min-height: 100svh;
+  min-height: 100lvh;
   --palabra: 7rem;
-  padding: 4.2rem var(--margen) 2.2rem;
+  padding: 4.2rem var(--margen) calc(2.2rem + var(--barras));
   background: var(--naranja);
   isolation: isolate;
   touch-action: pan-y;
@@ -187,7 +187,7 @@ div.escena {
 
 @media (max-aspect-ratio: 1/1) {
   .arena {
-    padding: 3.8rem var(--margen) 1.2rem;
+    padding: 3.8rem var(--margen) calc(1.2rem + var(--barras));
   }
 
   .pagina {

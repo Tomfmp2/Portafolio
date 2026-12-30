@@ -95,7 +95,7 @@
 }
 
 .otras {
-  bottom: 5.5svh;
+  bottom: calc(5.5svh + var(--barras));
   font-size: 1.05rem;
   font-weight: 600;
 }
@@ -141,7 +141,7 @@
   }
 
   .otras {
-    bottom: 3.4svh;
+    bottom: calc(3.4svh + var(--barras));
     display: flex;
     flex-wrap: wrap;
     gap: 0 1.1rem;
@@ -174,7 +174,7 @@
   }
 
   .otras {
-    bottom: 1.5svh;
+    bottom: calc(1.5svh + var(--barras));
     font-size: 0.85rem;
   }
 }

@@ -1,6 +1,6 @@
 .mundo {
   /* The trip follows the scroll even where the worlds do not cover one another. */
-  min-height: calc(100svh + var(--largo));
+  min-height: calc(100lvh + var(--largo));
 }
 
 .escena {
@@ -118,7 +118,7 @@
 /* Without WebGL, or until the road is there, the paint is laid down with CSS all the same. */
 .plano {
   position: absolute;
-  inset: 40% 0 0;
+  inset: 40% 0 var(--barras);
   display: grid;
   align-content: end;
   justify-items: center;
@@ -151,7 +151,7 @@
     .noche {
       animation: aparece linear backwards, anochece linear backwards;
       animation-timeline: --mundo;
-      animation-range: contain 0svh contain 1svh, contain calc(var(--entrada) * 0.77) contain calc(var(--entrada) * 0.93);
+      animation-range: contain 0% contain 1lvh, contain calc(var(--entrada) * 0.77) contain calc(var(--entrada) * 0.93);
     }
   }
 }
